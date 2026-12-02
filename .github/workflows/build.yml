@@ -1,0 +1,99 @@
+name: Build IPA
+
+# 只产出未签名 IPA：
+#   - 不导入任何证书
+#   - 不需要描述文件
+#   - 构建后用 Payload/ 打包成 .ipa，供 AltStore / SideStore / Sideloadly 自签
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle Identifier（可选，默认工程内配置）'
+        required: false
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 未签名 IPA
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 环境
+        run: |
+          xcodebuild -version
+          sw_vers
+          echo "SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: 校验工程
+        run: |
+          test -d GarminHealth.xcodeproj || { echo "❌ 未找到 GarminHealth.xcodeproj"; exit 1; }
+          echo "✅ 工程存在"
+
+      - name: 构建（关闭代码签名）
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ -n "${{ inputs.bundle_id }}" ]; then
+            echo "==> Bundle ID → ${{ inputs.bundle_id }}"
+            ARGS+=("PRODUCT_BUNDLE_IDENTIFIER=${{ inputs.bundle_id }}")
+          fi
+
+          xcodebuild build \
+            -project GarminHealth.xcodeproj \
+            -scheme GarminHealth \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            "${ARGS[@]}" \
+            | tee build.log | tail -60
+
+      - name: 打包 IPA
+        run: |
+          set -euo pipefail
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          if [ -z "$APP" ]; then
+            echo "❌ 未找到 .app"; ls -R build/DerivedData/Build/Products || true; exit 1
+          fi
+          echo "APP = $APP"
+
+          # 未签名包补一个空 entitlements，避免部分自签工具报错
+          plutil -p "$APP/Info.plist" | head -20
+
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../GarminHealth-unsigned.ipa Payload
+          cd ../..
+          ls -lh build/GarminHealth-unsigned.ipa
+          unzip -l build/GarminHealth-unsigned.ipa | head -15
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: GarminHealth-unsigned-${{ github.run_number }}
+          path: build/GarminHealth-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 上传编译日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_number }}
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,263 @@
+import Foundation
+import HealthKit
+
+// MARK: - 可写入指标（每项独立开关）
+
+public enum HealthMetric: String, CaseIterable, Codable, Identifiable {
+    case hrv, restingHR, heartRate, vo2max, respiratoryRate, oxygenSaturation, sleep, steps,
+         activeEnergy, basalEnergy, distance, flightsClimbed, bodyTemperature, wristTemperature,
+         walkingHeartRate, heartRateRecovery, workouts
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .hrv: return "HRV (SDNN)"
+        case .restingHR: return "静息心率"
+        case .heartRate: return "心率明细"
+        case .vo2max: return "VO₂max"
+        case .respiratoryRate: return "呼吸率"
+        case .oxygenSaturation: return "血氧"
+        case .sleep: return "睡眠分期"
+        case .steps: return "步数"
+        case .activeEnergy: return "活动能量"
+        case .basalEnergy: return "静息能量"
+        case .distance: return "步行/跑步距离"
+        case .flightsClimbed: return "爬楼层数"
+        case .bodyTemperature: return "体温"
+        case .wristTemperature: return "睡眠腕温"
+        case .walkingHeartRate: return "步行平均心率"
+        case .heartRateRecovery: return "心率恢复"
+        case .workouts: return "体能训练"
+        }
+    }
+
+    /// Garmin Connect 是否已经写入 —— 已写入的默认关闭，避免重复数据
+    public var garminAlreadyWrites: Bool {
+        switch self {
+        case .respiratoryRate, .oxygenSaturation, .restingHR, .walkingHeartRate: return true
+        default: return false
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .hrv: return "Garmin Connect 完全不写，缺口最大"
+        case .heartRate: return "每日约 700 个采样"
+        case .vo2max: return "跑步体能有氧能力"
+        case .sleep: return "深睡 / 浅睡 / REM / 清醒"
+        case .respiratoryRate, .oxygenSaturation: return "Garmin 已写入，可选覆盖"
+        case .restingHR: return "Garmin 仅零星写入"
+        case .wristTemperature: return "设备支持时才有"
+        default: return ""
+        }
+    }
+
+    var quantityType: HKQuantityType? {
+        switch self {
+        case .hrv: return HKQuantityType(.heartRateVariabilitySDNN)
+        case .restingHR: return HKQuantityType(.restingHeartRate)
+        case .heartRate: return HKQuantityType(.heartRate)
+        case .vo2max: return HKQuantityType(.vo2Max)
+        case .respiratoryRate: return HKQuantityType(.respiratoryRate)
+        case .oxygenSaturation: return HKQuantityType(.oxygenSaturation)
+        case .steps: return HKQuantityType(.stepCount)
+        case .activeEnergy: return HKQuantityType(.activeEnergyBurned)
+        case .basalEnergy: return HKQuantityType(.basalEnergyBurned)
+        case .distance: return HKQuantityType(.distanceWalkingRunning)
+        case .flightsClimbed: return HKQuantityType(.flightsClimbed)
+        case .bodyTemperature: return HKQuantityType(.bodyTemperature)
+        case .wristTemperature: return HKQuantityType(.appleSleepingWristTemperature)
+        case .walkingHeartRate: return HKQuantityType(.walkingHeartRateAverage)
+        case .heartRateRecovery: return HKQuantityType(.heartRateRecoveryOneMinute)
+        default: return nil
+        }
+    }
+
+    var unit: HKUnit {
+        switch self {
+        case .hrv: return .secondUnit(with: .milli)
+        case .restingHR, .heartRate, .walkingHeartRate, .heartRateRecovery: return .count().unitDivided(by: .minute())
+        case .vo2max: return HKUnit(from: "ml/kg*min")
+        case .respiratoryRate: return .count().unitDivided(by: .minute())
+        case .oxygenSaturation: return .percent()
+        case .steps, .flightsClimbed: return .count()
+        case .activeEnergy, .basalEnergy: return .kilocalorie()
+        case .distance: return .meter()
+        case .bodyTemperature, .wristTemperature: return .degreeCelsius()
+        default: return .count()
+        }
+    }
+}
+
+// MARK: - 待写入样本
+
+public struct PendingSample {
+    public let metric: HealthMetric
+    public let start: Date
+    public let end: Date
+    public let value: Double
+}
+
+public struct PendingSleep {
+    public let start: Date
+    public let end: Date
+    public let stage: SleepStage
+}
+
+public struct WriteReport {
+    public var saved: [HealthMetric: Int] = [:]
+    public var skipped: [HealthMetric: Int] = [:]
+    public var errors: [String] = []
+    public var denied: [HealthMetric] = []
+}
+
+// MARK: - HealthKit 服务
+
+actor HealthKitService {
+    static let shared = HealthKitService()
+    private let store = HKHealthStore()
+    private let bundleID = Bundle.main.bundleIdentifier ?? "com.garmin.health"
+
+    /// 写权限 + workaround：必须同时请求读权限才能拿到写权限
+    func requestAuthorization(metrics: Set<HealthMetric>) async throws {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            throw NSError(domain: "HK", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持健康数据"])
+        }
+        var write: Set<HKSampleType> = []
+        var read: Set<HKObjectType> = []
+        for m in metrics {
+            if let q = m.quantityType {
+                write.insert(q)
+                read.insert(q)
+            }
+            if m == .sleep, let s = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
+                write.insert(s)
+                read.insert(s)
+            }
+            if m == .workouts, let w = HKObjectType.workoutType() as HKSampleType? {
+                write.insert(w)
+                read.insert(w)
+            }
+        }
+        try await store.requestAuthorization(toShare: write, read: read)
+    }
+
+    func authorizationStatus(for m: HealthMetric) -> HKAuthorizationStatus {
+        guard let t = m.quantityType else { return .sharingAuthorized }
+        return store.authorizationStatus(for: t)
+    }
+
+    /// 写入前先查重：同类型、同时间、同值视为已存在
+    func write(_ samples: [PendingSample], sleep: [PendingSleep] = []) async -> WriteReport {
+        var report = WriteReport()
+
+        let grouped = Dictionary(grouping: samples, by: { $0.metric })
+        for (metric, list) in grouped {
+            guard let type = metric.quantityType else { continue }
+            if store.authorizationStatus(for: type) == .sharingDenied {
+                report.denied.append(metric)
+                continue
+            }
+            var toSave: [HKQuantitySample] = []
+            for s in list {
+                let q = HKQuantity(unit: metric.unit, doubleValue: s.value)
+                // dedupe：查询同一时段
+                let predicate = HKQuery.predicateForSamples(withStart: s.start.addingTimeInterval(-30),
+                                                           end: s.end.addingTimeInterval(30), options: [])
+                let existing: [HKSample] = (try? await store.samples(of: type, predicate: predicate, limit: 5)) ?? []
+                let dup = existing.contains { e in
+                    guard let qs = e as? HKQuantitySample else { return false }
+                    return abs(qs.quantity.doubleValue(for: metric.unit) - s.value) < 0.001
+                }
+                if dup { report.skipped[metric, default: 0] += 1; continue }
+                toSave.append(HKQuantitySample(type: type, quantity: q, start: s.start, end: s.end,
+                                               metadata: [HKMetadataKeyExternalUUID: "garmin-\(metric.rawValue)-\(Int(s.start.timeIntervalSince1970))-\(Int(s.value * 10))"]))
+            }
+            if toSave.isEmpty { continue }
+            do {
+                // 分批 100 条，避免单次过大
+                for chunk in toSave.chunked(into: 100) {
+                    try await store.save(chunk)
+                }
+                report.saved[metric, default: 0] += toSave.count
+            } catch {
+                report.errors.append("\(metric.title): \(error.localizedDescription)")
+            }
+        }
+
+        if !sleep.isEmpty, let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
+            if store.authorizationStatus(for: sleepType) == .sharingDenied {
+                report.denied.append(.sleep)
+            } else {
+                var objs: [HKCategorySample] = []
+                for s in sleep {
+                    let v: HKCategoryValueSleepAnalysis
+                    switch s.stage {
+                    case .awake: v = .awake
+                    case .light: v = .asleepCore      // iOS 16+ 三分期；旧系统退化为 asleepUnspecified
+                    case .deep: v = .asleepDeep
+                    case .rem: v = .asleepREM
+                    }
+                    let predicate = HKQuery.predicateForSamples(withStart: s.start, end: s.end, options: [])
+                    let existing: [HKSample] = (try? await store.samples(of: sleepType, predicate: predicate, limit: 10)) ?? []
+                    if !existing.isEmpty { report.skipped[.sleep, default: 0] += 1; continue }
+                    objs.append(HKCategorySample(type: sleepType, value: v.rawValue, start: s.start, end: s.end))
+                }
+                if !objs.isEmpty {
+                    do {
+                        for chunk in objs.chunked(into: 100) { try await store.save(chunk) }
+                        report.saved[.sleep, default: 0] += objs.count
+                    } catch {
+                        report.errors.append("睡眠分期: \(error.localizedDescription)")
+                    }
+                }
+            }
+        }
+        return report
+    }
+
+    /// 删除本 App 之前写入的某类样本（按来源只删自己的）
+    func deleteAll(metric: HealthMetric) async throws {
+        guard let type = metric.quantityType else { return }
+        let source = HKSource.default()
+        let predicate = HKQuery.predicateForObjects(from: source)
+        try await store.deleteObjects(of: type, predicate: predicate)
+    }
+}
+
+// MARK: - 辅助
+
+private extension HKHealthStore {
+    func save(_ objects: [HKObject]) async throws {
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            save(objects) { ok, err in
+                if let err { cont.resume(throwing: err) } else { cont.resume() }
+            }
+        }
+    }
+
+    func samples(of type: HKSampleType, predicate: NSPredicate?, limit: Int) async throws -> [HKSample] {
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<[HKSample], Error>) in
+            let q = HKSampleQuery(sampleType: type, predicate: predicate, limit: limit, sortDescriptors: nil) { _, result, err in
+                if let err { cont.resume(throwing: err) } else { cont.resume(returning: result ?? []) }
+            }
+            execute(q)
+        }
+    }
+
+    func deleteObjects(of type: HKSampleType, predicate: NSPredicate) async throws {
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            deleteObjects(of: type, predicate: predicate) { ok, _, err in
+                if let err { cont.resume(throwing: err) } else { cont.resume() }
+            }
+        }
+    }
+}
+
+extension Array {
+    func chunked(into size: Int) -> [[Element]] {
+        guard size > 0 else { return [self] }
+        return stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
+    }
+}

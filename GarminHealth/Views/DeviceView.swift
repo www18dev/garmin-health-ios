@@ -1,0 +1,131 @@
+import SwiftUI
+import HealthKit
+
+struct DeviceView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    // 设备
+                    SectionHeader(text: "已添加的设备").padding(.horizontal, 14)
+                    if let d = store.snapshot?.device {
+                        HStack(spacing: 14) {
+                            Image(systemName: "applewatch").font(.system(size: 30)).foregroundStyle(Theme.accent)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(d.name).font(.system(size: 16, weight: .semibold))
+                                Text("固件 \(d.firmware) · \(d.key)").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                                Text("● 已连接").font(.system(size: 12)).foregroundStyle(Theme.green)
+                            }
+                            Spacer()
+                        }
+                        .padding(15)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+                        .padding(.horizontal, 14)
+                    }
+
+                    // 同步
+                    SectionHeader(text: "健康同步").padding(.horizontal, 14)
+                    Panel {
+                        ListRow(label: "连接状态", value: store.loggedIn ? "已连接" : "未登录", valueColor: store.loggedIn ? Theme.green : Theme.accent)
+                        ListRow(label: "上次同步", value: store.snapshot.map { Self.df.string(from: $0.pulledAt) } ?? "从未")
+                        ListRow(label: "数据范围", value: "\(store.snapshot?.days.count ?? 0) 天 · \(store.snapshot?.activities.count ?? 0) 条活动")
+                        if let r = store.lastReport {
+                            ListRow(label: "上次写入", value: summary(r))
+                        }
+                    }
+                    .padding(.horizontal, 14)
+
+                    Button {
+                        Task { await store.sync() }
+                    } label: {
+                        HStack {
+                            if store.isSyncing { ProgressView().tint(.white) }
+                            Text(store.isSyncing ? "同步中…" : "同步健康数据")
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+                    .disabled(store.isSyncing)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 11)
+
+                    // 写入开关
+                    SectionHeader(text: "写入 Apple 健康").padding(.horizontal, 14)
+                    Text("Garmin Connect 不写的指标默认开启；它已经写入的默认关闭，避免重复。")
+                        .font(.system(size: 12)).foregroundStyle(Theme.dim)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18).padding(.bottom, 6)
+
+                    Panel {
+                        ForEach(HealthMetric.allCases) { m in
+                            MetricRow(metric: m)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+
+                    if let err = store.lastError {
+                        Text(err).font(.footnote).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 18).padding(.top, 10)
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+            .screenBackground()
+            .navigationTitle("设备")
+            .toolbarBackground(Theme.bg, for: .navigationBar)
+        }
+    }
+
+    private func summary(_ r: WriteReport) -> String {
+        let saved = r.saved.values.reduce(0, +)
+        let skipped = r.skipped.values.reduce(0, +)
+        return "写入 \(saved) · 跳过 \(skipped)" + (r.denied.isEmpty ? "" : " · \(r.denied.count) 项未授权")
+    }
+
+    static let df: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm"; return f
+    }()
+}
+
+struct MetricRow: View {
+    @EnvironmentObject private var store: AppStore
+    let metric: HealthMetric
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(metric.title).font(.system(size: 14.5))
+                    if metric.garminAlreadyWrites {
+                        Text("已有").font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Theme.amber.opacity(0.15), in: Capsule())
+                            .foregroundStyle(Theme.amber)
+                    }
+                }
+                if !metric.detail.isEmpty {
+                    Text(metric.detail).font(.system(size: 11)).foregroundStyle(Theme.dim)
+                }
+            }
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { store.enabledMetrics.contains(metric) },
+                set: { on in
+                    if on { store.enabledMetrics.insert(metric) }
+                    else { store.enabledMetrics.remove(metric) }
+                }
+            ))
+            .labelsHidden()
+            .tint(Theme.green)
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 11)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.line).frame(height: 0.6).padding(.leading, 15)
+        }
+    }
+}
