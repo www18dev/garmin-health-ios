@@ -58,7 +58,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGN_ENTITLEMENTS="" \
             DEVELOPMENT_TEAM="" \
-            "${ARGS[@]}" \
+            ${ARGS[@]+"${ARGS[@]}"} \
             | tee build.log | tail -60
 
       - name: 打包 IPA
