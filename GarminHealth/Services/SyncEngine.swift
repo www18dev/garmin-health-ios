@@ -5,12 +5,12 @@ import Foundation
 extension GarminClient {
     /// 拉取某一天的全部数据并转成本地结构
     func fetchDay(_ date: String) async -> DayData? {
-        async let sumTask: GarminDailySummary? = get("/usersummary-service/usersummary/daily?calendarDate=\(date)")
-        async let hrTask: GarminHRDay? = get("/wellness-service/wellness/dailyHeartRate?date=\(date)")
-        async let sleepTask: GarminSleep? = get("/wellness-service/wellness/dailySleepData?date=\(date)&nonSleepBufferMinutes=60")
-        async let hrvTask: GarminHRV? = get("/hrv-service/hrv/\(date)")
-        async let respTask: GarminRespiration? = get("/wellness-service/wellness/daily/respiration/\(date)")
-        async let spo2Task: GarminSpO2? = get("/wellness-service/wellness/daily/spo2/\(date)")
+        async let sumTask: GarminDailySummary? = try? await get("/usersummary-service/usersummary/daily?calendarDate=\(date)")
+        async let hrTask: GarminHRDay? = try? await get("/wellness-service/wellness/dailyHeartRate?date=\(date)")
+        async let sleepTask: GarminSleep? = try? await get("/wellness-service/wellness/dailySleepData?date=\(date)&nonSleepBufferMinutes=60")
+        async let hrvTask: GarminHRV? = try? await get("/hrv-service/hrv/\(date)")
+        async let respTask: GarminRespiration? = try? await get("/wellness-service/wellness/daily/respiration/\(date)")
+        async let spo2Task: GarminSpO2? = try? await get("/wellness-service/wellness/daily/spo2/\(date)")
 
         let (sum, hr, sleep, hrv, resp, spo2) = await (sumTask, hrTask, sleepTask, hrvTask, respTask, spo2Task)
         guard sum != nil || hr != nil || sleep != nil else { return nil }
@@ -82,7 +82,7 @@ extension GarminClient {
     func fetchVO2Max(days: Int = 90) async -> [VO2Point] {
         let end = Self.ymd(0)
         let start = Self.ymd(-days)
-        let list: [GarminVO2Max]? = await get("/metrics-service/metrics/maxmet/daily/\(start)/\(end)")
+        let list: [GarminVO2Max]? = try? await get("/metrics-service/metrics/maxmet/daily/\(start)/\(end)")
         return (list ?? []).compactMap { x in
             guard let g = x.generic, let d = g.calendarDate,
                   let v = g.vo2MaxPreciseValue ?? g.vo2MaxValue else { return nil }
@@ -91,7 +91,7 @@ extension GarminClient {
     }
 
     func fetchActivities(limit: Int = 30) async -> [ActivityRow] {
-        let list: [GarminActivity]? = await get("/activitylist-service/activities/search/activities?limit=\(limit)&start=0")
+        let list: [GarminActivity]? = try? await get("/activitylist-service/activities/search/activities?limit=\(limit)&start=0")
         return (list ?? []).map { a in
             ActivityRow(
                 id: a.activityId,
@@ -108,7 +108,7 @@ extension GarminClient {
     }
 
     func fetchDevices() async -> [DeviceInfo] {
-        let list: [GarminDevice]? = await get("/device-service/deviceregistration/devices")
+        let list: [GarminDevice]? = try? await get("/device-service/deviceregistration/devices")
         return (list ?? []).compactMap { d in
             guard let key = d.applicationKey else { return nil }
             return DeviceInfo(name: d.productDisplayName ?? d.displayName ?? key,
@@ -117,7 +117,7 @@ extension GarminClient {
     }
 
     func fetchUserName() async -> String? {
-        let u: GarminUser? = await get("/userprofile-service/socialProfile")
+        let u: GarminUser? = try? await get("/userprofile-service/socialProfile")
         return u?.displayName
     }
 
@@ -175,7 +175,7 @@ enum SamplePlanner {
             }
         }
 
-        if enabled.contains(.respirationRate) {
+        if enabled.contains(.respiratoryRate) {
             for s in day.respiration where s.v > 0 {
                 let start = Date(timeIntervalSince1970: Double(s.t) / 1000)
                 out.append(.init(metric: .respiratoryRate, start: start, end: start.addingTimeInterval(60), value: s.v))

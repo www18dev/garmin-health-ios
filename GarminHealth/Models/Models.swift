@@ -140,7 +140,7 @@ struct GarminFitnessAge: Codable {
 
 // MARK: - 每日聚合（本 App 的核心结构）
 
-public enum SleepStage: String, Codable {
+public enum SleepStage: String, Codable, CaseIterable {
     case awake, light, deep, rem
 }
 
