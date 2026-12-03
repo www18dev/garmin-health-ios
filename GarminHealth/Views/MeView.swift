@@ -80,7 +80,7 @@ struct MeView: View {
                     }
                     .padding(.horizontal, 14)
 
-                    Text("Garmin Health · 0.1.0")
+                    Text("Garmin Health · 0.2.0 (build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
                         .font(.system(size: 11)).foregroundStyle(Theme.dim).padding(.top, 20)
                 }
                 .padding(.bottom, 24)

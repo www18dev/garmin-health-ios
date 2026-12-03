@@ -116,7 +116,13 @@ public struct WriteReport {
 
 actor HealthKitService {
     static let shared = HealthKitService()
-    private let store = HKHealthStore()
+    private var _store: HKHealthStore?
+    private var store: HKHealthStore {
+        if let s = _store { return s }
+        let s = HKHealthStore()
+        _store = s
+        return s
+    }
     private let bundleID = Bundle.main.bundleIdentifier ?? "com.garmin.health"
 
     /// 写权限 + workaround：必须同时请求读权限才能拿到写权限
