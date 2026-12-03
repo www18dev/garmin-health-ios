@@ -26,19 +26,7 @@ struct MeView: View {
 
                     SectionHeader(text: "同步设置").padding(.horizontal, 14)
                     Panel {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("同步范围").font(.system(size: 14.5))
-                                Text("全部历史会逐日拉取，耗时较长").font(.system(size: 11)).foregroundStyle(Theme.dim)
-                            }
-                            Spacer()
-                            Picker("", selection: $store.syncRange) {
-                                ForEach(AppStore.SyncRange.allCases) { r in
-                                    Text(r.label).tag(r)
-                                }
-                            }.pickerStyle(.menu)
-                        }
-                        .padding(.horizontal, 15).padding(.vertical, 8)
+                        ListRow(label: "同步范围", value: store.syncRange.label, chevron: true)
 
                         Toggle(isOn: $store.autoSyncEnabled) {
                             VStack(alignment: .leading, spacing: 2) {

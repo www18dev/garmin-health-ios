@@ -54,6 +54,16 @@ final class AppStore: ObservableObject {
             }
         }
 
+        var subtitle: String {
+            switch self {
+            case .last7: return "最快，日常推荐"
+            case .last30: return "约 1 分钟"
+            case .last90: return "约 3 分钟"
+            case .last365: return "约 15 分钟"
+            case .all: return "约 30 分钟，需保持前台"
+            }
+        }
+
         /// 返回要拉取的天偏移量（负数）
         func dayOffsets() -> [Int] {
             switch self {
@@ -300,7 +310,12 @@ final class AppStore: ObservableObject {
             sleeps += sl
         }
         if enabledMetrics.contains(.vo2max) {
-            samples += snap.vo2max.compactMap { SamplePlanner.plan(vo2: $0) }
+            let planned = snap.vo2max.compactMap { SamplePlanner.plan(vo2: $0) }
+            CrashLogger.log("WRITE: VO₂max 原始 \(snap.vo2max.count) 条，可写入 \(planned.count) 条")
+            if snap.vo2max.isEmpty {
+                CrashLogger.log("WRITE: VO₂max 列表为空（接口可能无数据）")
+            }
+            samples += planned
         }
         lastReport = await HealthKitService.shared.write(samples, sleep: sleeps)
     }

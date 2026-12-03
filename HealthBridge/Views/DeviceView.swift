@@ -31,7 +31,6 @@ struct DeviceView: View {
                         ListRow(label: "连接状态", value: store.loggedIn ? "已连接" : "未登录", valueColor: store.loggedIn ? Theme.green : Theme.accent)
                         ListRow(label: "上次同步", value: store.snapshot.map { Self.df.string(from: $0.pulledAt) } ?? "从未")
                         ListRow(label: "数据范围", value: "\(store.snapshot?.days.count ?? 0) 天 · \(store.snapshot?.activities.count ?? 0) 条活动")
-                        ListRow(label: "同步范围", value: store.syncRange.label)
                         if let r = store.lastReport {
                             ListRow(label: "上次写入", value: summary(r))
                         }
@@ -46,6 +45,40 @@ struct DeviceView: View {
                         if let sig = store.signatureCheck {
                             ListRow(label: "签名检查", value: sig,
                                     valueColor: sig.hasPrefix("✅") ? Theme.green : Theme.accent)
+                        }
+                    }
+
+                    // 同步范围：直接在这里选，不用跳设置页
+                    SectionHeader(text: "同步范围")
+                    Panel {
+                        ForEach(AppStore.SyncRange.allCases) { r in
+                            Button {
+                                store.syncRange = r
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: store.syncRange == r ? "largecircle.fill.circle" : "circle")
+                                        .foregroundStyle(store.syncRange == r ? Theme.accent : Theme.dim)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(r.label).font(.system(size: 14.5))
+                                            .foregroundStyle(Theme.txt)
+                                        Text(r.subtitle).font(.system(size: 11))
+                                            .foregroundStyle(Theme.dim)
+                                    }
+                                    Spacer()
+                                    if r == .all {
+                                        Text("慢").font(.system(size: 9, weight: .bold))
+                                            .padding(.horizontal, 5).padding(.vertical, 1)
+                                            .background(Theme.amber.opacity(0.15), in: Capsule())
+                                            .foregroundStyle(Theme.amber)
+                                    }
+                                }
+                                .padding(.horizontal, 15).padding(.vertical, 11)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(Theme.line).frame(height: 0.6).padding(.leading, 15)
+                            }
                         }
                     }
 

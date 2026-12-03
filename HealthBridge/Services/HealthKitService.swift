@@ -70,7 +70,7 @@ public enum HealthMetric: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .hrv: return .secondUnit(with: .milli)
         case .restingHR, .heartRate: return .count().unitDivided(by: .minute())
-        case .vo2max: return HKUnit(from: "ml/kg*min")
+        case .vo2max: return HKUnit(from: "ml/(kg*min)")
         case .respiratoryRate: return .count().unitDivided(by: .minute())
         case .oxygenSaturation: return .percent()
         case .steps, .flightsClimbed: return .count()
