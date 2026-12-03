@@ -33,8 +33,8 @@ struct GarminDailySummary: Codable {
 
 struct GarminHRDay: Codable {
     let restingHeartRate: Int?
-    /// [[epochMillis, bpm]]，夜间无读数时为 null
-    let heartRateValues: [[Int]?]?
+    /// [[epochMillis, bpm]]，bpm 可能是小数；夜间无读数时为 null
+    let heartRateValues: [[Double]?]?
 }
 
 struct GarminSleep: Codable {

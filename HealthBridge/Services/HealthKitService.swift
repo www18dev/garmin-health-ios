@@ -223,7 +223,6 @@ actor HealthKitService {
                 report.denied.append(metric)
                 continue
             }
-            CrashLogger.log("HK: 构建 \(metric.rawValue) 样本 \(list.count) 条")
             var toSave: [HKQuantitySample] = []
             for s in list {
                 let q = HKQuantity(unit: metric.unit, doubleValue: s.value)
@@ -231,10 +230,21 @@ actor HealthKitService {
                                                metadata: [HKMetadataKeyExternalUUID: "garmin-\(metric.rawValue)-\(Int(s.start.timeIntervalSince1970))-\(Int(s.value * 10))"]))
             }
             if toSave.isEmpty { continue }
+
+            // 按天批量查重：一次查询取回整天已有样本，避免逐条查询
+            let existing = await existingStarts(for: type, in: list)
+            if !existing.isEmpty {
+                let before = toSave.count
+                toSave = toSave.filter { !existing.contains(Self.dupKey($0.start)) }
+                let removed = before - toSave.count
+                if removed > 0 { report.skipped[metric, default: 0] += removed }
+                CrashLogger.log("HK: \(metric.rawValue) 已存在 \(removed) 条，跳过")
+                if toSave.isEmpty { continue }
+            }
+
             // 分批写入，单条失败不中断整批
-            for chunk in toSave.chunked(into: 100) {
+            for chunk in toSave.chunked(into: 400) {
                 do {
-                    CrashLogger.log("HK: save \(metric.rawValue) 批 \(chunk.count)")
                     try await store.save(chunk)
                     report.saved[metric, default: 0] += chunk.count
                 } catch {
@@ -270,7 +280,20 @@ actor HealthKitService {
                     }
                     objs.append(HKCategorySample(type: sleepType, value: v.rawValue, start: s.start, end: s.end))
                 }
-                for chunk in objs.chunked(into: 100) {
+                // 睡眠也按天查重
+                if let f = cleaned.first?.start, let l = cleaned.last?.end {
+                    let p = HKQuery.predicateForSamples(withStart: f.addingTimeInterval(-3600),
+                                                        end: l.addingTimeInterval(3600), options: [])
+                    let found = (try? await store.samples(of: sleepType, predicate: p, limit: HKObjectQueryNoLimit)) ?? []
+                    if !found.isEmpty {
+                        let starts = Set(found.map { Self.dupKey($0.startDate) })
+                        let before = objs.count
+                        objs = objs.filter { !starts.contains(Self.dupKey($0.startDate)) }
+                        report.skipped[.sleep, default: 0] += before - objs.count
+                        CrashLogger.log("HK: 睡眠已存在 \(before - objs.count) 条，跳过")
+                    }
+                }
+                for chunk in objs.chunked(into: 400) {
                     do {
                         try await store.save(chunk)
                         report.saved[.sleep, default: 0] += chunk.count
@@ -287,6 +310,22 @@ actor HealthKitService {
                 }
             }
         }
+    }
+
+    /// 去重用的键：秒级时间戳
+    static func dupKey(_ d: Date) -> Int { Int(d.timeIntervalSince1970) }
+
+    /// 查询已有样本的时间点集合（按天区间一次性拉取）
+    private func existingStarts(for type: HKSampleType, in samples: [PendingSample]) async -> Set<Int> {
+        guard let first = samples.map(\.start).min(), let last = samples.map(\.start).max() else { return [] }
+        let predicate = HKQuery.predicateForSamples(
+            withStart: first.addingTimeInterval(-3600),
+            end: last.addingTimeInterval(3600), options: [])
+        let found = (try? await store.samples(of: type, predicate: predicate, limit: HKObjectQueryNoLimit)) ?? []
+        var set = Set<Int>()
+        set.reserveCapacity(found.count)
+        for f in found { set.insert(Self.dupKey(f.startDate)) }
+        return set
     }
 
     /// 排序并裁掉重叠区间（后者起点不得早于前一段终点）

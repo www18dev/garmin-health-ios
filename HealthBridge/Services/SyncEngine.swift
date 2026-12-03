@@ -18,7 +18,7 @@ extension GarminClient {
 
         let hrSamples: [HRSample] = (hr?.heartRateValues ?? []).compactMap { pair in
             guard let pair, pair.count >= 2, pair[1] > 0 else { return nil }
-            return HRSample(t: Int64(pair[0]), v: Double(pair[1]))
+            return HRSample(t: Int64(pair[0]), v: pair[1])
         }
 
         var stages: [StageSegment] = (sleep?.sleepLevels ?? []).compactMap { l in

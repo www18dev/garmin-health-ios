@@ -60,7 +60,7 @@ final class AppStore: ObservableObject {
             case .last30: return "约 1 分钟"
             case .last90: return "约 3 分钟"
             case .last365: return "约 15 分钟"
-            case .all: return "约 30 分钟，需保持前台"
+            case .all: return "约 15 分钟（约 1 年数据）"
             }
         }
 
@@ -71,7 +71,7 @@ final class AppStore: ObservableObject {
             case .last30: return Array(0..<30).map { -($0 + 1) }
             case .last90: return Array(0..<90).map { -($0 + 1) }
             case .last365: return Array(0..<365).map { -($0 + 1) }
-            case .all: return Array(0..<730).map { -($0 + 1) }
+            case .all: return Array(0..<400).map { -($0 + 1) }
             }
         }
     }
