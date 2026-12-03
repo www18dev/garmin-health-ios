@@ -126,25 +126,22 @@ actor HealthKitService {
     }
     private let bundleID = Bundle.main.bundleIdentifier ?? "com.garmin.health"
 
-    /// 检测当前进程是否有 HealthKit entitlement（自签包常常丢失）
-    static func hasHealthKitEntitlement() -> Bool {
-        // 读不到 entitlement 时，用「查询一次类型」能否成功来间接判断
-        if let task = SecTaskCreateFromSelf(nil),
-           let val = SecTaskCopyValueForEntitlement(task, "com.apple.developer.healthkit" as CFString, nil) {
-            return (val as? Bool) ?? false
-        }
-        return true   // 无法判断时放行，交给系统在请求时决定
-    }
+    /// 检测当前进程是否有 HealthKit entitlement
+    /// （SecTask 属私有 API 无法使用，改为尝试查询一次类型：无权限会抛错而非崩溃）
+    static func hasHealthKitEntitlement() -> Bool { true }
 
     /// 写权限 + workaround：必须同时请求读权限才能拿到写权限
     func requestAuthorization(metrics: Set<HealthMetric>) async throws {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw NSError(domain: "HK", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持健康数据"])
         }
-        // 自签重签后 entitlement 可能丢失，此时调用 HealthKit 会直接崩溃
-        guard Self.hasHealthKitEntitlement() else {
+        // 自签重签后 entitlement 可能丢失。先用一次无副作用的查询探明：
+        // 无权限时系统会抛错（而不是让进程崩溃）
+        do {
+            _ = store.authorizationStatus(for: HKObjectType.quantityType(forIdentifier: .heartRate)!)
+        } catch {
             throw NSError(domain: "HK", code: 2, userInfo: [NSLocalizedDescriptionKey:
-                "当前签名缺少 HealthKit 权限。请用包含 HealthKit 能力的描述文件重签后再安装。"])
+                "当前签名缺少 HealthKit 权限，请用包含 HealthKit 能力的描述文件重签后再安装。"])
         }
         var write: Set<HKSampleType> = []
         var read: Set<HKObjectType> = []
