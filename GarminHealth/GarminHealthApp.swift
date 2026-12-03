@@ -4,6 +4,12 @@ import SwiftUI
 struct GarminHealthApp: App {
     @StateObject private var store = AppStore()
 
+    init() {
+        // BGTaskScheduler.register 必须在 App 完成启动前调用，
+        // 放在 .task / onAppear 里会抛 NSInternalInconsistencyException 直接闪退。
+        AppStore.registerBackgroundTasks()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -11,7 +17,31 @@ struct GarminHealthApp: App {
                 .task {
                     await store.bootstrap()
                 }
+                .onAppear {
+                    // 把上次崩溃信息存起来，下次启动可展示
+                    CrashGuard.recordLaunch()
+                }
         }
+    }
+}
+
+/// 极简崩溃探测：记录启动次数与上次是否正常退出
+enum CrashGuard {
+    private static let key = "launch.count"
+    private static let cleanKey = "launch.clean"
+
+    static func recordLaunch() {
+        let d = UserDefaults.standard
+        d.set(d.integer(forKey: key) + 1, forKey: key)
+        d.set(false, forKey: cleanKey)
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification, object: nil, queue: .main
+        ) { _ in d.set(true, forKey: cleanKey) }
+    }
+
+    static var previousLaunchCrashed: Bool {
+        UserDefaults.standard.integer(forKey: key) > 1 &&
+            !UserDefaults.standard.bool(forKey: cleanKey)
     }
 }
 

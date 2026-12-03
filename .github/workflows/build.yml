@@ -1,9 +1,7 @@
 name: Build IPA
 
-# 只产出未签名 IPA：
-#   - 不导入任何证书
-#   - 不需要描述文件
-#   - 构建后用 Payload/ 打包成 .ipa，供 AltStore / SideStore / Sideloadly 自签
+# 产出 IPA（adhoc 签名，带 HealthKit entitlement）
+# 自签工具（SideStore / AltStore）重签时会替换签名，但会保留 entitlements 声明。
 
 on:
   workflow_dispatch:
@@ -36,9 +34,10 @@ jobs:
       - name: 校验工程
         run: |
           test -d GarminHealth.xcodeproj || { echo "❌ 未找到 GarminHealth.xcodeproj"; exit 1; }
-          echo "✅ 工程存在"
+          test -f GarminHealth/GarminHealth.entitlements || { echo "❌ 缺少 entitlements"; exit 1; }
+          echo "✅ 工程与权限文件就绪"
 
-      - name: 构建（关闭代码签名）
+      - name: 构建（adhoc 签名 + HealthKit entitlement）
         run: |
           set -euo pipefail
           ARGS=()
@@ -53,11 +52,13 @@ jobs:
             -sdk iphoneos \
             -configuration Release \
             -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGN_ENTITLEMENTS="" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=YES \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_ENTITLEMENTS="GarminHealth/GarminHealth.entitlements" \
+            OTHER_CODE_SIGN_FLAGS="--entitlements GarminHealth/GarminHealth.entitlements" \
             DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
             ${ARGS[@]+"${ARGS[@]}"} \
             | tee build.log | tail -60
 
@@ -70,8 +71,8 @@ jobs:
           fi
           echo "APP = $APP"
 
-          # 未签名包补一个空 entitlements，避免部分自签工具报错
-          plutil -p "$APP/Info.plist" | head -20
+          # 打印实际生效的 entitlements，便于核对 HealthKit
+          codesign -d --entitlements :- "$APP" 2>/dev/null || echo "(no signature)"
 
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/

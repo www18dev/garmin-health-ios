@@ -9,6 +9,13 @@ public enum AppTab: Hashable { case health, workout, device, me }
 final class AppStore: ObservableObject {
     static let bgTaskID = "com.garmin.health.sync"
 
+    /// 后台任务回调时使用（由 App 启动时赋值）
+    static var sharedForBackground: AppStore?
+
+    init() {
+        AppStore.sharedForBackground = self
+    }
+
     // MARK: 状态
     @Published var tab: AppTab = .health
     @Published var showLogin = false
@@ -43,20 +50,39 @@ final class AppStore: ObservableObject {
         Set(HealthMetric.allCases.filter { !$0.garminAlreadyWrites })
     }
 
+    // MARK: 后台任务
+
+    /// 必须在 App 启动完成前调用（放在 App.init 里）
+    static func registerBackgroundTasks() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: bgTaskID, using: nil) { task in
+            guard let refresh = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false); return
+            }
+            Task { @MainActor in
+                let store = AppStore.sharedForBackground
+                refresh.expirationHandler = { refresh.setTaskCompleted(success: false) }
+                if let store {
+                    await store.sync()
+                    store.scheduleBackgroundSync()
+                }
+                refresh.setTaskCompleted(success: true)
+            }
+        }
+    }
+
     // MARK: 启动
     func bootstrap() async {
         syncDays = UserDefaults.standard.object(forKey: "syncDays") as? Int ?? 7
         autoSyncHour = UserDefaults.standard.object(forKey: "autoSyncHour") as? Int ?? 8
         autoSyncEnabled = UserDefaults.standard.object(forKey: "autoSyncEnabled") as? Bool ?? true
-        if let raw = UserDefaults.standard.stringArray(forKey: "enabledMetrics") {
+        if let raw = UserDefaults.standard.stringArray(forKey: "enabledMetrics"), !raw.isEmpty {
             enabledMetrics = Set(raw.compactMap(HealthMetric.init(rawValue:)))
         }
+        // 任何一步都不能让 App 起不来
         loadTokens()
         loadCache()
-        registerBackgroundTask()
-        if autoSyncEnabled { scheduleBackgroundSync() }
+        // 首次启动不自动拉数据，避免一进来就崩溃且无从救援
         if !loggedIn { showLogin = true }
-        else if snapshot == nil { await sync() }
     }
 
     // MARK: 令牌持久化（存 Keychain）
@@ -161,17 +187,6 @@ final class AppStore: ObservableObject {
     }
 
     // MARK: 后台任务
-    func registerBackgroundTask() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.bgTaskID, using: nil) { task in
-            Task { @MainActor in
-                task.expirationHandler = { task.setTaskCompleted(success: false) }
-                await self.sync()
-                self.scheduleBackgroundSync()
-                task.setTaskCompleted(success: true)
-            }
-        }
-    }
-
     func scheduleBackgroundSync() {
         let req = BGAppRefreshTaskRequest(identifier: Self.bgTaskID)
         var comps = DateComponents()
