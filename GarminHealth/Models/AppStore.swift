@@ -134,8 +134,10 @@ final class AppStore: ObservableObject {
         lastError = nil
         defer { isSyncing = false }
 
+        CrashLogger.log("SYNC: 开始，天数=\(syncDays)")
         // 第一步就探测 HealthKit，结果立刻显示，避免崩溃时什么都看不到
         await probeHealth()
+        CrashLogger.log("SYNC: probe=\(lastProbe ?? "-")")
 
         do {
             let days = max(1, min(syncDays, 60))
@@ -160,7 +162,9 @@ final class AppStore: ObservableObject {
             snapshot = snap
             saveCache(snap)
             if let fresh = await client.currentTokens { persistTokens(fresh) }
+            CrashLogger.log("SYNC: 拉取完成 days=\(snap.days.count) acts=\(snap.activities.count)，准备写健康")
             await writeToHealth(snap)
+            CrashLogger.log("SYNC: 写健康完成")
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
             lastError = error.localizedDescription
@@ -183,6 +187,7 @@ final class AppStore: ObservableObject {
     }
 
     private func writeToHealth(_ snap: SyncSnapshot) async {
+        CrashLogger.log("WRITE: 进入，enabled=\(enabledMetrics.map(\.rawValue).sorted())")
         guard !enabledMetrics.isEmpty else { return }
         guard lastProbe?.hasPrefix("✅") == true else { return }
 

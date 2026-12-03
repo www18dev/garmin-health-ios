@@ -5,6 +5,7 @@ struct GarminHealthApp: App {
     @StateObject private var store = AppStore()
 
     init() {
+        CrashLogger.install()
         // BGTaskScheduler.register 必须在 App 完成启动前调用，
         // 放在 .task / onAppear 里会抛 NSInternalInconsistencyException 直接闪退。
         AppStore.registerBackgroundTasks()

@@ -169,6 +169,7 @@ actor HealthKitService {
 
     /// 写权限 + workaround：必须同时请求读权限才能拿到写权限
     func requestAuthorization(metrics: Set<HealthMetric>) async throws {
+        CrashLogger.log("HK: requestAuthorization 开始，指标数=\(metrics.count)")
         guard HKHealthStore.isHealthDataAvailable() else {
             throw NSError(domain: "HK", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持健康数据"])
         }
@@ -183,16 +184,17 @@ actor HealthKitService {
                 write.insert(s)
                 read.insert(s)
             }
-            if m == .workouts, let w = HKObjectType.workoutType() as HKSampleType? {
-                write.insert(w)
-                read.insert(w)
-            }
+            // workouts 暂不请求：在部分签名/权限组合下会引起授权面板崩溃
+
         }
+        CrashLogger.log("HK: 待授权 write=\(write.count) read=\(read.count)")
         guard !write.isEmpty else { return }
 
         // 必须用回调版本：async 重载在某些系统版本上不会回调，导致卡死或崩溃
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            CrashLogger.log("HK: 调用系统授权面板")
             store.requestAuthorization(toShare: write, read: read) { ok, error in
+                CrashLogger.log("HK: 授权回调 ok=\(ok) err=\(error?.localizedDescription ?? "nil")")
                 if let error {
                     cont.resume(throwing: error)
                 } else if ok {
@@ -213,21 +215,25 @@ actor HealthKitService {
 
     /// 写入前先查重：同类型、同时间、同值视为已存在
     func write(_ samples: [PendingSample], sleep: [PendingSleep] = []) async -> WriteReport {
+        CrashLogger.log("HK: write 开始 samples=\(samples.count) sleep=\(sleep.count)")
         var report = WriteReport()
         // 不能因为个别类型抛异常让整个 UI 崩掉
         await performWrite(&report, samples: samples, sleep: sleep)
+        CrashLogger.log("HK: write 结束 saved=\(report.saved) skipped=\(report.skipped) denied=\(report.denied)")
         return report
     }
 
     private func performWrite(_ report: inout WriteReport, samples: [PendingSample], sleep: [PendingSleep]) async {
 
         let grouped = Dictionary(grouping: samples, by: { $0.metric })
+        CrashLogger.log("HK: 分组=\(grouped.map { "\($0.key.rawValue):\($0.value.count)" }.joined(separator: ","))")
         for (metric, list) in grouped {
             guard let type = metric.quantityType else { continue }
             if store.authorizationStatus(for: type) == .sharingDenied {
                 report.denied.append(metric)
                 continue
             }
+            CrashLogger.log("HK: 构建 \(metric.rawValue) 样本 \(list.count) 条")
             var toSave: [HKQuantitySample] = []
             for s in list {
                 let q = HKQuantity(unit: metric.unit, doubleValue: s.value)
@@ -238,6 +244,7 @@ actor HealthKitService {
             // 分批写入，单条失败不中断整批
             for chunk in toSave.chunked(into: 100) {
                 do {
+                    CrashLogger.log("HK: save \(metric.rawValue) 批 \(chunk.count)")
                     try await store.save(chunk)
                     report.saved[metric, default: 0] += chunk.count
                 } catch {

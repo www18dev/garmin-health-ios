@@ -75,6 +75,22 @@ struct DeviceView: View {
                         }
                     }
 
+                    // 诊断日志
+                    SectionHeader(text: "诊断")
+                    NavigationLink {
+                        LogView()
+                    } label: {
+                        HStack {
+                            Text("查看运行日志").font(.system(size: 14.5))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color(hex: 0x4A4F5F))
+                        }
+                        .padding(15)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 0.8))
+                    }
+
                     if let err = store.lastError {
                         Text(err).font(.footnote).foregroundStyle(Theme.accent)
                             .padding(.top, 10)
@@ -135,6 +151,35 @@ struct MetricRow: View {
         .padding(.vertical, 11)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.line).frame(height: 0.6).padding(.leading, 15)
+        }
+    }
+}
+
+/// 运行日志查看页：崩溃前的最后一条就是线索
+struct LogView: View {
+    @State private var text: String = CrashLogger.readAll()
+    @State private var tick = 0
+
+    var body: some View {
+        ScrollView {
+            Text(text)
+                .font(.system(size: 10.5, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+        }
+        .screenBackground()
+        .navigationTitle("运行日志")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    UIPasteboard.general.string = text
+                } label: { Image(systemName: "doc.on.doc") }
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                Button("刷新") { text = CrashLogger.readAll() }
+            }
         }
     }
 }
