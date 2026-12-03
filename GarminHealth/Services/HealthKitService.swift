@@ -172,14 +172,6 @@ actor HealthKitService {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw NSError(domain: "HK", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持健康数据"])
         }
-        // 自签重签后 entitlement 可能丢失。先用一次无副作用的查询探明：
-        // 无权限时系统会抛错（而不是让进程崩溃）
-        do {
-            _ = store.authorizationStatus(for: HKObjectType.quantityType(forIdentifier: .heartRate)!)
-        } catch {
-            throw NSError(domain: "HK", code: 2, userInfo: [NSLocalizedDescriptionKey:
-                "当前签名缺少 HealthKit 权限，请用包含 HealthKit 能力的描述文件重签后再安装。"])
-        }
         var write: Set<HKSampleType> = []
         var read: Set<HKObjectType> = []
         for m in metrics {
@@ -196,7 +188,22 @@ actor HealthKitService {
                 read.insert(w)
             }
         }
-        try await store.requestAuthorization(toShare: write, read: read)
+        guard !write.isEmpty else { return }
+
+        // 必须用回调版本：async 重载在某些系统版本上不会回调，导致卡死或崩溃
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            store.requestAuthorization(toShare: write, read: read) { ok, error in
+                if let error {
+                    cont.resume(throwing: error)
+                } else if ok {
+                    cont.resume()
+                } else {
+                    cont.resume(throwing: NSError(domain: "HK", code: 3, userInfo: [
+                        NSLocalizedDescriptionKey: "健康授权被拒绝或在后台被取消"
+                    ]))
+                }
+            }
+        }
     }
 
     func authorizationStatus(for m: HealthMetric) -> HKAuthorizationStatus {
@@ -224,15 +231,6 @@ actor HealthKitService {
             var toSave: [HKQuantitySample] = []
             for s in list {
                 let q = HKQuantity(unit: metric.unit, doubleValue: s.value)
-                // dedupe：查询同一时段
-                let predicate = HKQuery.predicateForSamples(withStart: s.start.addingTimeInterval(-30),
-                                                           end: s.end.addingTimeInterval(30), options: [])
-                let existing: [HKSample] = (try? await store.samples(of: type, predicate: predicate, limit: 5)) ?? []
-                let dup = existing.contains { e in
-                    guard let qs = e as? HKQuantitySample else { return false }
-                    return abs(qs.quantity.doubleValue(for: metric.unit) - s.value) < 0.001
-                }
-                if dup { report.skipped[metric, default: 0] += 1; continue }
                 toSave.append(HKQuantitySample(type: type, quantity: q, start: s.start, end: s.end,
                                                metadata: [HKMetadataKeyExternalUUID: "garmin-\(metric.rawValue)-\(Int(s.start.timeIntervalSince1970))-\(Int(s.value * 10))"]))
             }
@@ -243,15 +241,17 @@ actor HealthKitService {
                     try await store.save(chunk)
                     report.saved[metric, default: 0] += chunk.count
                 } catch {
-                    // 逐条重试，跳过问题样本
+                    // 逐条重试，跳过问题样本（多半是与其他来源时间重叠）
+                    var okCount = 0
                     for one in chunk {
                         do {
                             try await store.save([one])
-                            report.saved[metric, default: 0] += 1
+                            okCount += 1
                         } catch {
                             report.skipped[metric, default: 0] += 1
                         }
                     }
+                    report.saved[metric, default: 0] += okCount
                 }
             }
         }
@@ -271,17 +271,21 @@ actor HealthKitService {
                     case .deep: v = .asleepDeep
                     case .rem: v = .asleepREM
                     }
-                    let predicate = HKQuery.predicateForSamples(withStart: s.start, end: s.end, options: [])
-                    let existing: [HKSample] = (try? await store.samples(of: sleepType, predicate: predicate, limit: 10)) ?? []
-                    if !existing.isEmpty { report.skipped[.sleep, default: 0] += 1; continue }
                     objs.append(HKCategorySample(type: sleepType, value: v.rawValue, start: s.start, end: s.end))
                 }
-                if !objs.isEmpty {
+                for chunk in objs.chunked(into: 100) {
                     do {
-                        for chunk in objs.chunked(into: 100) { try await store.save(chunk) }
-                        report.saved[.sleep, default: 0] += objs.count
+                        try await store.save(chunk)
+                        report.saved[.sleep, default: 0] += chunk.count
                     } catch {
-                        report.errors.append("睡眠分期: \(error.localizedDescription)")
+                        for one in chunk {
+                            do {
+                                try await store.save([one])
+                                report.saved[.sleep, default: 0] += 1
+                            } catch {
+                                report.skipped[.sleep, default: 0] += 1
+                            }
+                        }
                     }
                 }
             }

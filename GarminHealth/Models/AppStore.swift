@@ -187,8 +187,11 @@ final class AppStore: ObservableObject {
         guard lastProbe?.hasPrefix("✅") == true else { return }
 
         do {
+            lastProbe = "请求授权中…"
             try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
+            lastProbe = "✅ 已授权"
         } catch {
+            lastProbe = "❌ 授权失败"
             lastError = "健康授权失败：\(error.localizedDescription)"
             return
         }
