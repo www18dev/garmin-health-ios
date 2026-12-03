@@ -235,7 +235,7 @@ actor HealthKitService {
             let existing = await existingStarts(for: type, in: list)
             if !existing.isEmpty {
                 let before = toSave.count
-                toSave = toSave.filter { !existing.contains(Self.dupKey($0.start)) }
+                toSave = toSave.filter { !existing.contains(Self.dupKey($0.startDate)) }
                 let removed = before - toSave.count
                 if removed > 0 { report.skipped[metric, default: 0] += removed }
                 CrashLogger.log("HK: \(metric.rawValue) 已存在 \(removed) 条，跳过")
