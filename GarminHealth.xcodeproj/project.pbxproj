@@ -69,8 +69,7 @@
 				D1000004 /* Views */,
 				B100000C /* Assets.xcassets */,
 				B100000D /* Info.plist */,
-				B100000F /* CrashLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashLogger.swift; sourceTree = "<group>"; };
-		B100000E /* GarminHealth.entitlements */,
+				B100000E /* GarminHealth.entitlements */,
 			);
 			path = GarminHealth;
 			sourceTree = "<group>";
