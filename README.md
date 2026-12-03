@@ -1,10 +1,10 @@
-# Garmin 健康（iOS 原生 App）
+# HealthBridge（iOS 原生 App）
 
 把 **Garmin 中国大陆区** 的设备数据补齐写进 Apple「健康」App —— 重点解决 **Garmin Connect 官方不写的数据**（HRV、心率明细、VO₂max、睡眠分期等）。
 
 ## 快速开始
 
-1. 双击 `GarminHealth.xcodeproj` 用 Xcode 打开（需 Xcode 15+，iOS 17+）
+1. 双击 `HealthBridge.xcodeproj` 用 Xcode 打开（需 Xcode 15+，iOS 17+）
 2. 选中项目 → **Signing & Capabilities** → 选择你的 Team
 3. 把 `PRODUCT_BUNDLE_IDENTIFIER` 改成你自己的（如 `com.xxx.garminhealth`），否则签名冲突
 4. 添加能力：**+ Capability → HealthKit**、**+ Capability → Background Modes → Background fetch / Background processing**
@@ -86,8 +86,8 @@ DI-Backend: connectapi.garmin.cn
 ## 目录结构
 
 ```
-GarminHealth/
-├── GarminHealthApp.swift          入口 + TabView
+HealthBridge/
+├── HealthBridgeApp.swift          入口 + TabView
 ├── Info.plist                     HealthKit / 后台权限
 ├── Models/
 │   ├── Models.swift               API 模型 + 每日聚合结构

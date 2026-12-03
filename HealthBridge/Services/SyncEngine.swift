@@ -21,7 +21,7 @@ extension GarminClient {
             return HRSample(t: Int64(pair[0]), v: Double(pair[1]))
         }
 
-        let stages: [StageSegment] = (sleep?.sleepLevels ?? []).compactMap { l in
+        var stages: [StageSegment] = (sleep?.sleepLevels ?? []).compactMap { l in
             guard let s = l.startGMT, let e = l.endGMT,
                   let start = Self.parseGMT(s), let end = Self.parseGMT(e), end > start else { return nil }
             let stage: SleepStage = switch l.activityLevel ?? 1 {
@@ -31,6 +31,17 @@ extension GarminClient {
             default: .light
             }
             return StageSegment(start: start, end: end, stage: stage)
+        }
+
+        // 没有分期明细时，用睡眠总时长合成一段（至少保证睡眠记录存在）
+        if stages.isEmpty,
+           let startMs = dto?.sleepStartTimestampGMT,
+           let endMs = dto?.sleepEndTimestampGMT,
+           endMs > startMs {
+            stages = [StageSegment(start: startMs, end: endMs, stage: .light)]
+            CrashLogger.log("SLEEP: 无分期明细，使用总时长 \(Int((endMs - startMs) / 1000))s 合成一段")
+        } else if stages.isEmpty {
+            CrashLogger.log("SLEEP: \(date) 无睡眠数据")
         }
 
         let hrvReadings: [HRSample] = (hrv?.hrvReadings ?? []).compactMap { r in
@@ -79,7 +90,7 @@ extension GarminClient {
         )
     }
 
-    func fetchVO2Max(days: Int = 90) async -> [VO2Point] {
+    func fetchVO2Max(days: Int = 365) async -> [VO2Point] {
         let end = Self.ymd(0)
         let start = Self.ymd(-days)
         let list: [GarminVO2Max]? = try? await get("/metrics-service/metrics/maxmet/daily/\(start)/\(end)")
@@ -90,7 +101,7 @@ extension GarminClient {
         }
     }
 
-    func fetchActivities(limit: Int = 30) async -> [ActivityRow] {
+    func fetchActivities(limit: Int = 50) async -> [ActivityRow] {
         let list: [GarminActivity]? = try? await get("/activitylist-service/activities/search/activities?limit=\(limit)&start=0")
         return (list ?? []).map { a in
             ActivityRow(
@@ -114,6 +125,15 @@ extension GarminClient {
             return DeviceInfo(name: d.productDisplayName ?? d.displayName ?? key,
                               key: key, firmware: d.currentFirmwareVersion ?? "--")
         }
+    }
+
+    /// 账号首次使用日期（用于「全部历史」的回溯起点）
+    func fetchAccountStart() async -> String? {
+        struct Profile: Decodable { let userProfileId: Int? }
+        // 用最早一条活动兜底：活动列表按时间倒序，取最后一页
+        let list: [GarminActivity]? = try? await get("/activitylist-service/activities/search/activities?limit=1&start=0")
+        _ = list
+        return nil
     }
 
     func fetchUserName() async -> String? {

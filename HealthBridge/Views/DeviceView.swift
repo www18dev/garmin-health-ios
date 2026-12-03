@@ -31,6 +31,7 @@ struct DeviceView: View {
                         ListRow(label: "连接状态", value: store.loggedIn ? "已连接" : "未登录", valueColor: store.loggedIn ? Theme.green : Theme.accent)
                         ListRow(label: "上次同步", value: store.snapshot.map { Self.df.string(from: $0.pulledAt) } ?? "从未")
                         ListRow(label: "数据范围", value: "\(store.snapshot?.days.count ?? 0) 天 · \(store.snapshot?.activities.count ?? 0) 条活动")
+                        ListRow(label: "同步范围", value: store.syncRange.label)
                         if let r = store.lastReport {
                             ListRow(label: "上次写入", value: summary(r))
                         }
@@ -53,7 +54,9 @@ struct DeviceView: View {
                     } label: {
                         HStack {
                             if store.isSyncing { ProgressView().tint(.white) }
-                            Text(store.isSyncing ? "同步中…" : "同步健康数据")
+                            Text(store.isSyncing
+                                 ? "同步中 \(store.syncProgress ?? "")"
+                                 : "同步健康数据")
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                     }
@@ -125,37 +128,27 @@ struct MetricRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(metric.title).font(.system(size: 14.5))
-                    if !metric.canWrite {
-                        Text("只读").font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Theme.accent.opacity(0.15), in: Capsule())
-                            .foregroundStyle(Theme.accent)
-                    }
-                    if metric.garminAlreadyWrites {
+                    if metric.upstreamAlreadyWrites {
                         Text("已有").font(.system(size: 9, weight: .bold))
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Theme.amber.opacity(0.15), in: Capsule())
                             .foregroundStyle(Theme.amber)
                     }
                 }
-                if !metric.canWrite {
-                    Text("Apple 不允许第三方写入").font(.system(size: 11)).foregroundStyle(Theme.accent.opacity(0.8))
-                } else if !metric.detail.isEmpty {
+                if !metric.detail.isEmpty {
                     Text(metric.detail).font(.system(size: 11)).foregroundStyle(Theme.dim)
                 }
             }
             Spacer()
             Toggle("", isOn: Binding(
-                get: { store.enabledMetrics.contains(metric) && metric.canWrite },
+                get: { store.enabledMetrics.contains(metric) },
                 set: { on in
-                    guard metric.canWrite else { return }
                     if on { store.enabledMetrics.insert(metric) }
                     else { store.enabledMetrics.remove(metric) }
                 }
             ))
             .labelsHidden()
             .tint(Theme.green)
-            .disabled(!metric.canWrite)
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 11)

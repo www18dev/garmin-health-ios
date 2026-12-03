@@ -33,8 +33,8 @@ jobs:
 
       - name: 校验工程
         run: |
-          test -d GarminHealth.xcodeproj || { echo "❌ 未找到 GarminHealth.xcodeproj"; exit 1; }
-          test -f GarminHealth/GarminHealth.entitlements || { echo "❌ 缺少 entitlements"; exit 1; }
+          test -d HealthBridge.xcodeproj || { echo "❌ 未找到 HealthBridge.xcodeproj"; exit 1; }
+          test -f HealthBridge/HealthBridge.entitlements || { echo "❌ 缺少 entitlements"; exit 1; }
           echo "✅ 工程与权限文件就绪"
 
       - name: 构建（adhoc 签名 + HealthKit entitlement）
@@ -47,8 +47,8 @@ jobs:
           fi
 
           xcodebuild build \
-            -project GarminHealth.xcodeproj \
-            -scheme GarminHealth \
+            -project HealthBridge.xcodeproj \
+            -scheme HealthBridge \
             -sdk iphoneos \
             -configuration Release \
             -derivedDataPath build/DerivedData \
@@ -56,7 +56,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_ENTITLEMENTS="GarminHealth/GarminHealth.entitlements" \
+            CODE_SIGN_ENTITLEMENTS="HealthBridge/HealthBridge.entitlements" \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
             ${ARGS[@]+"${ARGS[@]}"} \
@@ -75,22 +75,22 @@ jobs:
           # 未签名 IPA 没有 entitlements 段，重签工具便无从继承 HealthKit 能力。
           # 这里先用 ad-hoc 身份签名一次（仅 iOS 模拟器限制），再用 --entitlements 写入。
           echo "=== 尝试写入 entitlements ==="
-          codesign --force --sign - --entitlements GarminHealth/GarminHealth.entitlements "$APP" 2>&1 | head -5 || true
+          codesign --force --sign - --entitlements HealthBridge/HealthBridge.entitlements "$APP" 2>&1 | head -5 || true
           codesign -d --entitlements :- "$APP" 2>&1 | head -20 || echo "(no sign)"
 
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
           cd build/ipa
-          zip -qry ../GarminHealth-unsigned.ipa Payload
+          zip -qry ../HealthBridge-unsigned.ipa Payload
           cd ../..
-          ls -lh build/GarminHealth-unsigned.ipa
-          unzip -l build/GarminHealth-unsigned.ipa | head -15
+          ls -lh build/HealthBridge-unsigned.ipa
+          unzip -l build/HealthBridge-unsigned.ipa | head -15
 
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
-          name: GarminHealth-unsigned-${{ github.run_number }}
-          path: build/GarminHealth-unsigned.ipa
+          name: HealthBridge-unsigned-${{ github.run_number }}
+          path: build/HealthBridge-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
 

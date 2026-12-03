@@ -18,7 +18,7 @@
 约 5–10 分钟，完成后：
 
 - 进入这次运行 → 页面底部 **Artifacts**
-- 下载 `GarminHealth-unsigned-<N>` → 解压得到 `GarminHealth-unsigned.ipa`
+- 下载 `HealthBridge-unsigned-<N>` → 解压得到 `HealthBridge-unsigned.ipa`
 
 构建失败的话，下载 `build-log-<N>` 看 `error:` 行。
 
@@ -55,8 +55,8 @@
 | 报错 | 原因 |
 |---|---|
 | `No such module 'WidgetKit'` | 未链接 SDK；确认 `-sdk iphoneos` 且 Xcode 版本 ≥ 15 |
-| `Signing for "GarminHealth" requires a development team` | 说明 `CODE_SIGNING_ALLOWED=NO` 没生效，检查工作流是否被改动 |
-| `error: Unable to find a destination` | scheme 名与 target 不一致，确认 scheme 是 `GarminHealth` |
+| `Signing for "HealthBridge" requires a development team` | 说明 `CODE_SIGNING_ALLOWED=NO` 没生效，检查工作流是否被改动 |
+| `error: Unable to find a destination` | scheme 名与 target 不一致，确认 scheme 是 `HealthBridge` |
 | `Command PhaseScriptExecution failed` | 通常是 Assets 编译失败，看日志里 `actool` 那一段 |
 
 ## 备注

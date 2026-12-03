@@ -5,9 +5,8 @@ import HealthKit
 // MARK: - 可写入指标（每项独立开关）
 
 public enum HealthMetric: String, CaseIterable, Codable, Identifiable {
-    case hrv, restingHR, heartRate, vo2max, respiratoryRate, oxygenSaturation, sleep, steps,
-         activeEnergy, basalEnergy, distance, flightsClimbed, bodyTemperature, wristTemperature,
-         walkingHeartRate, heartRateRecovery, workouts
+    case hrv, restingHR, heartRate, vo2max, respiratoryRate, oxygenSaturation, sleep,
+         steps, activeEnergy, basalEnergy, distance, flightsClimbed, bodyTemperature
 
     public var id: String { rawValue }
 
@@ -26,30 +25,25 @@ public enum HealthMetric: String, CaseIterable, Codable, Identifiable {
         case .distance: return "步行/跑步距离"
         case .flightsClimbed: return "爬楼层数"
         case .bodyTemperature: return "体温"
-        case .wristTemperature: return "睡眠腕温"
-        case .walkingHeartRate: return "步行平均心率"
-        case .heartRateRecovery: return "心率恢复"
-        case .workouts: return "体能训练"
         }
     }
 
-    /// Garmin Connect 是否已经写入 —— 已写入的默认关闭，避免重复数据
-    public var garminAlreadyWrites: Bool {
+    /// 佳明 App 是否已经写入过健康 —— 已写入的默认关闭，避免重复
+    public var upstreamAlreadyWrites: Bool {
         switch self {
-        case .respiratoryRate, .oxygenSaturation, .restingHR, .walkingHeartRate: return true
+        case .respiratoryRate, .oxygenSaturation, .restingHR: return true
         default: return false
         }
     }
 
     public var detail: String {
         switch self {
-        case .hrv: return "Garmin Connect 完全不写，缺口最大"
+        case .hrv: return "官方 App 完全不写，缺口最大"
         case .heartRate: return "每日约 700 个采样"
         case .vo2max: return "跑步体能有氧能力"
         case .sleep: return "深睡 / 浅睡 / REM / 清醒"
-        case .respiratoryRate, .oxygenSaturation: return "Garmin 已写入，可选覆盖"
-        case .restingHR: return "Garmin 仅零星写入"
-        case .wristTemperature: return "设备支持时才有"
+        case .respiratoryRate, .oxygenSaturation: return "官方已写入，可选覆盖"
+        case .restingHR: return "官方仅零星写入"
         default: return ""
         }
     }
@@ -68,43 +62,21 @@ public enum HealthMetric: String, CaseIterable, Codable, Identifiable {
         case .distance: return HKQuantityType(.distanceWalkingRunning)
         case .flightsClimbed: return HKQuantityType(.flightsClimbed)
         case .bodyTemperature: return HKQuantityType(.bodyTemperature)
-        case .wristTemperature: return HKQuantityType(.appleSleepingWristTemperature)
-        case .walkingHeartRate: return HKQuantityType(.walkingHeartRateAverage)
-        case .heartRateRecovery: return HKQuantityType(.heartRateRecoveryOneMinute)
-        default: return nil
-        }
-    }
-
-    /// HealthKit 是否允许第三方 App **写入**
-    ///
-    /// 有几个类型是只读的，把它们放进 toShare 会抛
-    /// `NSInvalidArgumentException: Authorization to share ... is disallowed`
-    /// 并且直接终止进程 —— 必须在请求授权前就剔除。
-    var canWrite: Bool {
-        switch self {
-        // 只读类型：由系统或传感器独占写入
-        case .wristTemperature:      // AppleSleepingWristTemperature
-            return false
-        case .walkingHeartRate:      // WalkingHeartRateAverage
-            return false
-        case .heartRateRecovery:     // HeartRateRecoveryOneMinute
-            return false
-        default:
-            return quantityType != nil
+        case .sleep: return nil
         }
     }
 
     var unit: HKUnit {
         switch self {
         case .hrv: return .secondUnit(with: .milli)
-        case .restingHR, .heartRate, .walkingHeartRate, .heartRateRecovery: return .count().unitDivided(by: .minute())
+        case .restingHR, .heartRate: return .count().unitDivided(by: .minute())
         case .vo2max: return HKUnit(from: "ml/kg*min")
         case .respiratoryRate: return .count().unitDivided(by: .minute())
         case .oxygenSaturation: return .percent()
         case .steps, .flightsClimbed: return .count()
         case .activeEnergy, .basalEnergy: return .kilocalorie()
         case .distance: return .meter()
-        case .bodyTemperature, .wristTemperature: return .degreeCelsius()
+        case .bodyTemperature: return .degreeCelsius()
         default: return .count()
         }
     }
@@ -143,7 +115,7 @@ actor HealthKitService {
         _store = s
         return s
     }
-    private let bundleID = Bundle.main.bundleIdentifier ?? "com.garmin.health"
+    private let bundleID = Bundle.main.bundleIdentifier ?? "com.healthbridge.app"
 
     /// 检测当前进程是否带有 HealthKit entitlement
     ///
@@ -194,12 +166,7 @@ actor HealthKitService {
         }
         var write: Set<HKSampleType> = []
         var read: Set<HKObjectType> = []
-        // 关键：只读类型必须排除，否则 requestAuthorization 直接崩溃
-        let skipped = metrics.filter { !$0.canWrite }.map(\.rawValue)
-        if !skipped.isEmpty {
-            CrashLogger.log("HK: 跳过不可写类型 \(skipped)")
-        }
-        for m in metrics where m.canWrite {
+        for m in metrics {
             if let q = m.quantityType {
                 write.insert(q)
                 read.insert(q)
@@ -208,7 +175,6 @@ actor HealthKitService {
                 write.insert(s)
                 read.insert(s)
             }
-            // workouts 暂不请求：在部分签名/权限组合下会引起授权面板崩溃
 
         }
         CrashLogger.log("HK: 待授权 write=\(write.count) read=\(read.count)")

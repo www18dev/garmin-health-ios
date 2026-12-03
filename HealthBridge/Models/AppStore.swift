@@ -8,7 +8,7 @@ public enum AppTab: Hashable { case health, workout, device, me }
 
 @MainActor
 final class AppStore: ObservableObject {
-    static let bgTaskID = "com.garmin.health.sync"
+    static let bgTaskID = "com.healthbridge.sync"
 
     /// 后台任务回调时使用（由 App 启动时赋值）
     static var sharedForBackground: AppStore?
@@ -38,9 +38,42 @@ final class AppStore: ObservableObject {
         didSet { savePrefs() }
     }
     /// 同步天数（回溯）
-    @Published var syncDays: Int = 7 {
-        didSet { UserDefaults.standard.set(syncDays, forKey: "syncDays") }
+    /// 同步时间范围
+    enum SyncRange: String, CaseIterable, Identifiable {
+        case last7, last30, last90, last365, all
+
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .last7: return "最近 7 天"
+            case .last30: return "最近 30 天"
+            case .last90: return "最近 90 天"
+            case .last365: return "最近 1 年"
+            case .all: return "全部历史"
+            }
+        }
+
+        /// 返回要拉取的天偏移量（负数）
+        func dayOffsets() -> [Int] {
+            switch self {
+            case .last7: return Array(0..<7).map { -($0 + 1) }
+            case .last30: return Array(0..<30).map { -($0 + 1) }
+            case .last90: return Array(0..<90).map { -($0 + 1) }
+            case .last365: return Array(0..<365).map { -($0 + 1) }
+            case .all: return Array(0..<730).map { -($0 + 1) }
+            }
+        }
     }
+
+    @Published var syncRange: SyncRange = .last7 {
+        didSet { UserDefaults.standard.set(syncRange.rawValue, forKey: "syncRange") }
+    }
+    /// 同步进度（"12/90"）
+    @Published var syncProgress: String?
+    /// 已从云端取过的日期，避免重复请求
+    private var hydratedDays: Set<String> = []
+
     @Published var autoSyncHour: Int = 8 {
         didSet { UserDefaults.standard.set(autoSyncHour, forKey: "autoSyncHour") }
     }
@@ -54,7 +87,7 @@ final class AppStore: ObservableObject {
 
     /// Garmin 已写入的默认关闭，避免重复
     static var defaultMetrics: Set<HealthMetric> {
-        Set(HealthMetric.allCases.filter { !$0.garminAlreadyWrites })
+        Set(HealthMetric.allCases.filter { !$0.upstreamAlreadyWrites })
     }
 
     // MARK: 后台任务
@@ -79,16 +112,20 @@ final class AppStore: ObservableObject {
 
     // MARK: 启动
     func bootstrap() async {
-        syncDays = UserDefaults.standard.object(forKey: "syncDays") as? Int ?? 7
+        if let r = UserDefaults.standard.string(forKey: "syncRange"),
+           let range = SyncRange(rawValue: r) {
+            syncRange = range
+        }
         autoSyncHour = UserDefaults.standard.object(forKey: "autoSyncHour") as? Int ?? 8
         autoSyncEnabled = UserDefaults.standard.object(forKey: "autoSyncEnabled") as? Bool ?? true
         if let raw = UserDefaults.standard.stringArray(forKey: "enabledMetrics"), !raw.isEmpty {
             // 过滤掉旧版本存下的只读类型，避免再次触发崩溃
-            enabledMetrics = Set(raw.compactMap(HealthMetric.init(rawValue:)).filter { $0.canWrite })
+            enabledMetrics = Set(raw.compactMap(HealthMetric.init(rawValue:)))
         }
         // 任何一步都不能让 App 起不来
         loadTokens()
         loadCache()
+        hydratedDays = Set(snapshot?.days.map(\.date) ?? [])
         // 启动即探测，界面上随时能看到签名状态
         await probeHealth()
         // 首次启动不自动拉数据，避免一进来就崩溃且无从救援
@@ -132,74 +169,86 @@ final class AppStore: ObservableObject {
 
     // MARK: 同步
     func sync() async {
-        // 正在同步时，直接返回（下拉刷新会立刻结束，不会报错）
         guard !isSyncing else { CrashLogger.log("SYNC: 已在同步中，跳过"); return }
-        guard let client else {
-            lastError = "未登录"
-            return
-        }
+        guard let client else { lastError = "未登录"; return }
+
         isSyncing = true
         lastError = nil
-        defer { isSyncing = false }
+        syncProgress = nil
+        defer { isSyncing = false; syncProgress = nil }
 
-        CrashLogger.log("SYNC: 开始，天数=\(syncDays)")
-        // 第一步就探测 HealthKit，结果立刻显示，避免崩溃时什么都看不到
         await probeHealth()
-        CrashLogger.log("SYNC: probe=\(lastProbe ?? "-")")
+        CrashLogger.log("SYNC: 开始，范围=\(syncRange.label) probe=\(lastProbe ?? "-")")
 
         do {
-            let days = max(1, min(syncDays, 60))
+            let days = syncRange.dayOffsets()
+            CrashLogger.log("SYNC: 计划拉取 \(days.count) 天")
+
             var results: [DayData] = []
-            // 逐天拉取，失败不中断
-            for i in 1...days {
-                let date = GarminClient.ymd(-i)
-                if let d = await client.fetchDay(date) { results.append(d) }
+            var done = 0
+            for off in days {
+                let date = GarminClient.ymd(off)
+                // 已同步过且已有缓存就直接复用，避免重复请求
+                if let cached = snapshot?.days.first(where: { $0.date == date }),
+                   hydratedDays.contains(date) {
+                    results.append(cached)
+                } else if let d = await client.fetchDay(date) {
+                    results.append(d)
+                }
+                done += 1
+                if done % 5 == 0 || done == days.count {
+                    syncProgress = "\(done)/\(days.count)"
+                }
+                // 每 20 天落盘一次，长任务中断也不丢
+                if results.count % 20 == 0, !results.isEmpty {
+                    persistPartial(results)
+                }
             }
-            async let vo2 = client.fetchVO2Max()
-            async let acts = client.fetchActivities()
+
+            async let vo2 = client.fetchVO2Max(days: 365)
+            async let acts = client.fetchActivities(limit: 50)
             async let devs = client.fetchDevices()
             async let name = client.fetchUserName()
+
             let snap = SyncSnapshot(
                 pulledAt: Date(),
-                days: results,
+                days: results.sorted { $0.date > $1.date },
                 vo2max: await vo2,
                 activities: await acts,
                 device: await devs.first,
                 userName: await name
             )
-            // 关键：拉空时不要覆盖已有数据，否则界面会变成"暂无数据"
-            if snap.days.isEmpty {
-                CrashLogger.log("SYNC: 拉取结果为空，保留原有数据")
-                lastError = "同步失败：Garmin 未返回数据（可能被限流），请稍后重试"
+
+            guard !snap.days.isEmpty else {
+                CrashLogger.log("SYNC: 拉取为空，保留原有数据")
+                lastError = "同步失败：未返回数据（可能被限流），请稍后重试"
+                flash("同步失败，可能被限流")
                 return
             }
+
             snapshot = snap
             saveCache(snap)
+            hydratedDays = Set(snap.days.map(\.date))
             if let fresh = await client.currentTokens { persistTokens(fresh) }
-            CrashLogger.log("SYNC: 拉取完成 days=\(snap.days.count) acts=\(snap.activities.count)，准备写健康")
+
             await writeToHealth(snap)
-            CrashLogger.log("SYNC: 写健康完成")
+            CrashLogger.log("SYNC: 完成")
             flash(successMessage())
-            WidgetCenter.shared.reloadAllTimelines()
         } catch {
             lastError = error.localizedDescription
             flash("同步失败：\(error.localizedDescription)")
         }
     }
 
-    /// 单独探测 HealthKit 可用性，结果写入 lastProbe
-    func probeHealth() async {
-        signatureCheck = HealthKitService.embeddedEntitlements()
-        #if targetEnvironment(simulator)
-        lastProbe = "模拟器"
-        #else
-        guard HKHealthStore.isHealthDataAvailable() else {
-            lastProbe = "❌ 设备不支持健康数据"
-            return
-        }
-        let p = await HealthKitService.shared.probeEntitlement()
-        lastProbe = p.ok ? "✅ \(p.detail)" : "❌ \(p.detail)"
-        #endif
+    /// 长任务中途落盘
+    private func persistPartial(_ days: [DayData]) {
+        guard let old = snapshot else { return }
+        let snap = SyncSnapshot(pulledAt: Date(), days: days.sorted { $0.date > $1.date },
+                                vo2max: old.vo2max, activities: old.activities,
+                                device: old.device, userName: old.userName)
+        snapshot = snap
+        saveCache(snap)
+        hydratedDays = Set(days.map(\.date))
     }
 
     /// 弹出提示，2.5 秒后自动消失
@@ -290,7 +339,7 @@ final class AppStore: ObservableObject {
 // MARK: - Keychain
 
 enum Keychain {
-    private static let service = "com.garmin.health"
+    private static let service = "com.healthbridge.app"
 
     static func write(_ data: Data, account: String) {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,

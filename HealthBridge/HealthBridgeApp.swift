@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct GarminHealthApp: App {
+struct HealthBridgeApp: App {
     @StateObject private var store = AppStore()
 
     init() {

@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A1000001 /* GarminHealthApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000001 /* GarminHealthApp.swift */; };
+		A1000001 /* HealthBridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000001 /* HealthBridgeApp.swift */; };
 		A1000002 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000002 /* Theme.swift */; };
 		A1000003 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000003 /* Models.swift */; };
 		A1000004 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000004 /* AppStore.swift */; };
@@ -23,8 +23,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		B1000000 /* GarminHealth.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GarminHealth.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		B1000001 /* GarminHealthApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarminHealthApp.swift; sourceTree = "<group>"; };
+		B1000000 /* HealthBridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HealthBridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1000001 /* HealthBridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthBridgeApp.swift; sourceTree = "<group>"; };
 		B1000002 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		B1000003 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		B1000004 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
@@ -38,7 +38,7 @@
 		B100000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B100000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B100000F /* CrashLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashLogger.swift; sourceTree = "<group>"; };
-		B100000E /* GarminHealth.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GarminHealth.entitlements; sourceTree = "<group>"; };
+		B100000E /* HealthBridge.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HealthBridge.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -55,23 +55,23 @@
 		D1000000 = {
 			isa = PBXGroup;
 			children = (
-				D1000001 /* GarminHealth */,
+				D1000001 /* HealthBridge */,
 				D1000005 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		D1000001 /* GarminHealth */ = {
+		D1000001 /* HealthBridge */ = {
 			isa = PBXGroup;
 			children = (
-				B1000001 /* GarminHealthApp.swift */,
+				B1000001 /* HealthBridgeApp.swift */,
 				D1000002 /* Models */,
 				D1000003 /* Services */,
 				D1000004 /* Views */,
 				B100000C /* Assets.xcassets */,
 				B100000D /* Info.plist */,
-				B100000E /* GarminHealth.entitlements */,
+				B100000E /* HealthBridge.entitlements */,
 			);
-			path = GarminHealth;
+			path = HealthBridge;
 			sourceTree = "<group>";
 		};
 		D1000002 /* Models */ = {
@@ -109,7 +109,7 @@
 		D1000005 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B1000000 /* GarminHealth.app */,
+				B1000000 /* HealthBridge.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -117,9 +117,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		E1000001 /* GarminHealth */ = {
+		E1000001 /* HealthBridge */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = F1000002 /* Build configuration list for PBXNativeTarget "GarminHealth" */;
+			buildConfigurationList = F1000002 /* Build configuration list for PBXNativeTarget "HealthBridge" */;
 			buildPhases = (
 				C1000000 /* Sources */,
 				C1000001 /* Frameworks */,
@@ -129,9 +129,9 @@
 			);
 			dependencies = (
 			);
-			name = GarminHealth;
-			productName = GarminHealth;
-			productReference = B1000000 /* GarminHealth.app */;
+			name = HealthBridge;
+			productName = HealthBridge;
+			productReference = B1000000 /* HealthBridge.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -149,7 +149,7 @@
 					};
 				};
 			};
-			buildConfigurationList = F1000001 /* Build configuration list for PBXProject "GarminHealth" */;
+			buildConfigurationList = F1000001 /* Build configuration list for PBXProject "HealthBridge" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
@@ -162,7 +162,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				E1000001 /* GarminHealth */,
+				E1000001 /* HealthBridge */,
 			);
 		};
 /* End PBXProject section */
@@ -183,7 +183,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A1000001 /* GarminHealthApp.swift in Sources */,
+				A1000001 /* HealthBridgeApp.swift in Sources */,
 				A1000002 /* Theme.swift in Sources */,
 				A1000003 /* Models.swift in Sources */,
 				A1000004 /* AppStore.swift in Sources */,
@@ -237,19 +237,19 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = GarminHealth/GarminHealth.entitlements;
+				CODE_SIGN_ENTITLEMENTS = HealthBridge/HealthBridge.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = GarminHealth/Info.plist;
+				INFOPLIST_FILE = HealthBridge/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.yourname.garminhealth;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.healthbridge.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -262,19 +262,19 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = GarminHealth/GarminHealth.entitlements;
+				CODE_SIGN_ENTITLEMENTS = HealthBridge/HealthBridge.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = GarminHealth/Info.plist;
+				INFOPLIST_FILE = HealthBridge/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.yourname.garminhealth;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.healthbridge.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -286,7 +286,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		F1000001 /* Build configuration list for PBXProject "GarminHealth" */ = {
+		F1000001 /* Build configuration list for PBXProject "HealthBridge" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				F1000003 /* Debug */,
@@ -295,7 +295,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		F1000002 /* Build configuration list for PBXNativeTarget "GarminHealth" */ = {
+		F1000002 /* Build configuration list for PBXNativeTarget "HealthBridge" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				F1000005 /* Debug */,

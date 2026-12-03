@@ -27,10 +27,15 @@ struct MeView: View {
                     SectionHeader(text: "同步设置").padding(.horizontal, 14)
                     Panel {
                         HStack {
-                            Text("回溯天数").font(.system(size: 14.5))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("同步范围").font(.system(size: 14.5))
+                                Text("全部历史会逐日拉取，耗时较长").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                            }
                             Spacer()
-                            Picker("", selection: $store.syncDays) {
-                                ForEach([1, 3, 7, 14, 30], id: \.self) { Text("\($0) 天").tag($0) }
+                            Picker("", selection: $store.syncRange) {
+                                ForEach(AppStore.SyncRange.allCases) { r in
+                                    Text(r.label).tag(r)
+                                }
                             }.pickerStyle(.menu)
                         }
                         .padding(.horizontal, 15).padding(.vertical, 8)
@@ -80,7 +85,7 @@ struct MeView: View {
                     }
                     .padding(.horizontal, 14)
 
-                    Text("Garmin Health · 0.7.1 (build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
+                    Text("HealthBridge · 0.7.1 (build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
                         .font(.system(size: 11)).foregroundStyle(Theme.dim).padding(.top, 20)
                 }
                 .padding(.bottom, 24)
