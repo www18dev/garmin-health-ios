@@ -232,6 +232,7 @@ actor GarminClient {
     // MARK: 通用 GET
 
     func get<T: Decodable>(_ path: String, as type: T.Type = T.self) async throws -> T? {
+        let decoder = JSONDecoder()
         let token = try await validToken()
         var req = URLRequest(url: URL(string: Self.apiBase + path)!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -239,16 +240,29 @@ actor GarminClient {
         // 中国区必须带这个头，否则 404
         req.setValue("connectapi.\(Self.domain)", forHTTPHeaderField: "DI-Backend")
         req.setValue("GCM-iOS-5.7.2.1", forHTTPHeaderField: "User-Agent")
-        let (data, resp) = try await session.data(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 204 || data.isEmpty { return nil }
-        guard (200..<300).contains(code) else {
-            if code == 401 { tokens = nil }
-            return nil
+        var lastCode = 0
+        for attempt in 0..<3 {
+            let (data, resp) = try await session.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            lastCode = code
+            if code == 204 || data.isEmpty { return nil }
+            // 429 / 5xx：指数退避重试，避免连刷时把 7 天数据全打成空
+            if code == 429 || (500..<600).contains(code) {
+                CrashLogger.log("API 限流/错误 \(code) \(path.prefix(50))，第 \(attempt + 1) 次重试")
+                try? await Task.sleep(nanoseconds: UInt64(800_000_000 << attempt))
+                continue
+            }
+            if !(200..<300).contains(code) {
+                if code == 401 { tokens = nil }
+                CrashLogger.log("API \(code) \(path.prefix(60))")
+                return nil
+            }
+            do { return try decoder.decode(T.self, from: data) } catch {
+                CrashLogger.log("解码失败 \(T.self): \(error.localizedDescription.prefix(80))")
+                return nil
+            }
         }
-        let decoder = JSONDecoder()
-        do { return try decoder.decode(T.self, from: data) } catch {
-            return nil
-        }
+        CrashLogger.log("API 重试耗尽 \(lastCode) \(path.prefix(50))")
+        return nil
     }
 }

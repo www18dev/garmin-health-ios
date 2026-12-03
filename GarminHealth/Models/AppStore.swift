@@ -25,6 +25,8 @@ final class AppStore: ObservableObject {
     @Published var lastError: String?
     /// HealthKit 探测结果，显示在设备页
     @Published var lastProbe: String?
+    /// 同步结果提示（自动消失）
+    @Published var toast: String?
     /// 运行时读取自身签名的结果
     @Published var signatureCheck: String?
     @Published var lastReport: WriteReport?
@@ -130,7 +132,12 @@ final class AppStore: ObservableObject {
 
     // MARK: 同步
     func sync() async {
-        guard let client, !isSyncing else { return }
+        // 正在同步时，直接返回（下拉刷新会立刻结束，不会报错）
+        guard !isSyncing else { CrashLogger.log("SYNC: 已在同步中，跳过"); return }
+        guard let client else {
+            lastError = "未登录"
+            return
+        }
         isSyncing = true
         lastError = nil
         defer { isSyncing = false }
@@ -160,15 +167,23 @@ final class AppStore: ObservableObject {
                 device: await devs.first,
                 userName: await name
             )
+            // 关键：拉空时不要覆盖已有数据，否则界面会变成"暂无数据"
+            if snap.days.isEmpty {
+                CrashLogger.log("SYNC: 拉取结果为空，保留原有数据")
+                lastError = "同步失败：Garmin 未返回数据（可能被限流），请稍后重试"
+                return
+            }
             snapshot = snap
             saveCache(snap)
             if let fresh = await client.currentTokens { persistTokens(fresh) }
             CrashLogger.log("SYNC: 拉取完成 days=\(snap.days.count) acts=\(snap.activities.count)，准备写健康")
             await writeToHealth(snap)
             CrashLogger.log("SYNC: 写健康完成")
+            flash(successMessage())
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
             lastError = error.localizedDescription
+            flash("同步失败：\(error.localizedDescription)")
         }
     }
 
@@ -185,6 +200,22 @@ final class AppStore: ObservableObject {
         let p = await HealthKitService.shared.probeEntitlement()
         lastProbe = p.ok ? "✅ \(p.detail)" : "❌ \(p.detail)"
         #endif
+    }
+
+    /// 弹出提示，2.5 秒后自动消失
+    func flash(_ msg: String) {
+        toast = msg
+        Task {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if toast == msg { toast = nil }
+        }
+    }
+
+    private func successMessage() -> String {
+        guard let r = lastReport else { return "同步完成" }
+        let saved = r.saved.values.reduce(0, +)
+        let items = r.saved.count
+        return "同步完成 · 写入 \(saved) 条 / \(items) 类"
     }
 
     private func writeToHealth(_ snap: SyncSnapshot) async {

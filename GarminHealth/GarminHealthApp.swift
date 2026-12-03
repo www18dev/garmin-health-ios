@@ -73,5 +73,18 @@ struct RootView: View {
             LoginView()
                 .environmentObject(store)
         }
+        .overlay(alignment: .bottom) {
+            if let msg = store.toast {
+                Text(msg)
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Theme.line, lineWidth: 0.8))
+                    .padding(.bottom, 96)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .animation(.spring(duration: 0.3), value: store.toast)
+            }
+        }
     }
 }
