@@ -232,10 +232,13 @@ actor HealthKitService {
             if toSave.isEmpty { continue }
 
             // 按天批量查重：一次查询取回整天已有样本，避免逐条查询
-            let existing = await existingStarts(for: type, in: list)
+            let existing = await existingKeys(for: type, unit: metric.unit, in: list)
             if !existing.isEmpty {
                 let before = toSave.count
-                toSave = toSave.filter { !existing.contains(Self.dupKey($0.startDate)) }
+                toSave = toSave.filter {
+                    guard let q = $0 as? HKQuantitySample else { return true }
+                    return !existing.contains(Self.dupKey($0.startDate, q.quantity.doubleValue(for: metric.unit)))
+                }
                 let removed = before - toSave.count
                 if removed > 0 { report.skipped[metric, default: 0] += removed }
                 CrashLogger.log("HK: \(metric.rawValue) 已存在 \(removed) 条，跳过")
@@ -286,9 +289,9 @@ actor HealthKitService {
                                                         end: l.addingTimeInterval(3600), options: [])
                     let found = (try? await store.samples(of: sleepType, predicate: p, limit: HKObjectQueryNoLimit)) ?? []
                     if !found.isEmpty {
-                        let starts = Set(found.map { Self.dupKey($0.startDate) })
+                        let starts = Set(found.map { Int64($0.startDate.timeIntervalSince1970) * 100 + Int64((($0 as? HKCategorySample)?.value ?? 0)) })
                         let before = objs.count
-                        objs = objs.filter { !starts.contains(Self.dupKey($0.startDate)) }
+                        objs = objs.filter { !starts.contains(Int64($0.startDate.timeIntervalSince1970) * 100 + Int64($0.value)) }
                         report.skipped[.sleep, default: 0] += before - objs.count
                         CrashLogger.log("HK: 睡眠已存在 \(before - objs.count) 条，跳过")
                     }
@@ -313,18 +316,24 @@ actor HealthKitService {
     }
 
     /// 去重用的键：秒级时间戳
-    static func dupKey(_ d: Date) -> Int { Int(d.timeIntervalSince1970) }
+    /// 去重键：秒级时间 + 数值（取一位小数），避免只比时间把不同来源/不同值误判为重复
+    static func dupKey(_ d: Date, _ value: Double) -> Int64 {
+        Int64(d.timeIntervalSince1970) * 100 + Int64((value * 10).rounded())
+    }
 
     /// 查询已有样本的时间点集合（按天区间一次性拉取）
-    private func existingStarts(for type: HKSampleType, in samples: [PendingSample]) async -> Set<Int> {
+    private func existingKeys(for type: HKSampleType, unit: HKUnit, in samples: [PendingSample]) async -> Set<Int64> {
         guard let first = samples.map(\.start).min(), let last = samples.map(\.start).max() else { return [] }
         let predicate = HKQuery.predicateForSamples(
             withStart: first.addingTimeInterval(-3600),
             end: last.addingTimeInterval(3600), options: [])
         let found = (try? await store.samples(of: type, predicate: predicate, limit: HKObjectQueryNoLimit)) ?? []
-        var set = Set<Int>()
+        var set = Set<Int64>()
         set.reserveCapacity(found.count)
-        for f in found { set.insert(Self.dupKey(f.startDate)) }
+        for f in found {
+            guard let q = f as? HKQuantitySample else { continue }
+            set.insert(Self.dupKey(f.startDate, q.quantity.doubleValue(for: unit)))
+        }
         return set
     }
 
@@ -377,10 +386,10 @@ actor HealthKitService {
             do {
                 let n = try await deleteAll(metric: m)
                 total += n
-                if n > 0 { CrashLogger.log("DELETE: \\(m.title) 删除 \\(n) 条") }
+                if n > 0 { CrashLogger.log("DELETE: \(m.title) 删除 \(n) 条") }
             } catch {
-                errors.append("\\(m.title): \\(error.localizedDescription)")
-                CrashLogger.log("DELETE: \\(m.title) 失败 \\(error.localizedDescription)")
+                errors.append("\(m.title): \(error.localizedDescription)")
+                CrashLogger.log("DELETE: \(m.title) 失败 \(error.localizedDescription)")
             }
         }
         return (total, errors)

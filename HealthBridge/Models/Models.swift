@@ -33,8 +33,35 @@ struct GarminDailySummary: Codable {
 
 struct GarminHRDay: Codable {
     let restingHeartRate: Int?
-    /// [[epochMillis, bpm]]，bpm 可能是小数；夜间无读数时为 null
+    /// [[epochMillis, bpm]]。bpm 可能是整数或小数，元素也可能是 null。
+    /// 用自定义解码逐项容错，避免某一天格式异常导致整段数据丢失。
     let heartRateValues: [[Double]?]?
+
+    private enum CodingKeys: String, CodingKey {
+        case restingHeartRate, heartRateValues
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        restingHeartRate = try? c.decodeIfPresent(Int.self, forKey: .restingHeartRate)
+
+        guard let rows = try? c.decodeIfPresent([[Double?]?].self, forKey: .heartRateValues) else {
+            heartRateValues = nil
+            return
+        }
+        // 逐行容错：单行格式不对时跳过该行，不影响其他数据
+        heartRateValues = rows?.compactMap { row -> [Double]? in
+            guard let row, row.count >= 2,
+                  let t = row[0], let v = row[1], v > 0 else { return nil }
+            return [t, v]
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(restingHeartRate, forKey: .restingHeartRate)
+        try c.encodeIfPresent(heartRateValues, forKey: .heartRateValues)
+    }
 }
 
 struct GarminSleep: Codable {
