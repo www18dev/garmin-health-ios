@@ -25,6 +25,8 @@ final class AppStore: ObservableObject {
     @Published var lastError: String?
     /// HealthKit 探测结果，显示在设备页
     @Published var lastProbe: String?
+    /// 运行时读取自身签名的结果
+    @Published var signatureCheck: String?
     @Published var lastReport: WriteReport?
     @Published var loggedIn = false
     @Published var username: String?
@@ -167,6 +169,7 @@ final class AppStore: ObservableObject {
 
     /// 单独探测 HealthKit 可用性，结果写入 lastProbe
     func probeHealth() async {
+        signatureCheck = HealthKitService.embeddedEntitlements()
         #if targetEnvironment(simulator)
         lastProbe = "模拟器"
         #else

@@ -41,6 +41,11 @@ struct DeviceView: View {
                                     valueColor: store.lastProbe?.hasPrefix("✅") == true ? Theme.green : Theme.amber)
                         }
                         .buttonStyle(.plain)
+
+                        if let sig = store.signatureCheck {
+                            ListRow(label: "签名检查", value: sig,
+                                    valueColor: sig.hasPrefix("✅") ? Theme.green : Theme.accent)
+                        }
                     }
 
                     Button {

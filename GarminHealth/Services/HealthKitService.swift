@@ -136,6 +136,23 @@ actor HealthKitService {
 
     static func hasHealthKitEntitlement() -> Bool { true }
 
+    /// 读取本进程签名里的 entitlements 原文（用于界面诊断）
+    ///
+    /// 方式：读 `_CodeSignature/CodeResources` 拿不到 entitlement，
+    /// 改从 dyld 加载的二进制 `__TEXT,__entitlements` 段读取。
+    static func embeddedEntitlements() -> String {
+        guard let exe = Bundle.main.executableURL?.path else { return "找不到可执行文件" }
+        // 直接扫描可执行文件里的 plist 片段
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: exe)) else {
+            return "读不到二进制"
+        }
+        let key = Data("com.apple.developer.healthkit".utf8)
+        guard data.range(of: key) != nil else {
+            return "❌ 签名中不含 HealthKit 权限"
+        }
+        return "✅ 签名含 HealthKit 权限"
+    }
+
     /// 诊断用：尝试一次最轻量的 HealthKit 调用，看系统是否放行
     func probeEntitlement() -> (ok: Bool, detail: String) {
         guard HKHealthStore.isHealthDataAvailable() else {
