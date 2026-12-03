@@ -81,7 +81,8 @@ final class AppStore: ObservableObject {
         autoSyncHour = UserDefaults.standard.object(forKey: "autoSyncHour") as? Int ?? 8
         autoSyncEnabled = UserDefaults.standard.object(forKey: "autoSyncEnabled") as? Bool ?? true
         if let raw = UserDefaults.standard.stringArray(forKey: "enabledMetrics"), !raw.isEmpty {
-            enabledMetrics = Set(raw.compactMap(HealthMetric.init(rawValue:)))
+            // 过滤掉旧版本存下的只读类型，避免再次触发崩溃
+            enabledMetrics = Set(raw.compactMap(HealthMetric.init(rawValue:)).filter { $0.canWrite })
         }
         // 任何一步都不能让 App 起不来
         loadTokens()

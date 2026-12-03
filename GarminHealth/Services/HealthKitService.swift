@@ -75,6 +75,25 @@ public enum HealthMetric: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    /// HealthKit 是否允许第三方 App **写入**
+    ///
+    /// 有几个类型是只读的，把它们放进 toShare 会抛
+    /// `NSInvalidArgumentException: Authorization to share ... is disallowed`
+    /// 并且直接终止进程 —— 必须在请求授权前就剔除。
+    var canWrite: Bool {
+        switch self {
+        // 只读类型：由系统或传感器独占写入
+        case .wristTemperature:      // AppleSleepingWristTemperature
+            return false
+        case .walkingHeartRate:      // WalkingHeartRateAverage
+            return false
+        case .heartRateRecovery:     // HeartRateRecoveryOneMinute
+            return false
+        default:
+            return quantityType != nil
+        }
+    }
+
     var unit: HKUnit {
         switch self {
         case .hrv: return .secondUnit(with: .milli)
@@ -175,7 +194,12 @@ actor HealthKitService {
         }
         var write: Set<HKSampleType> = []
         var read: Set<HKObjectType> = []
-        for m in metrics {
+        // 关键：只读类型必须排除，否则 requestAuthorization 直接崩溃
+        let skipped = metrics.filter { !$0.canWrite }.map(\.rawValue)
+        if !skipped.isEmpty {
+            CrashLogger.log("HK: 跳过不可写类型 \(skipped)")
+        }
+        for m in metrics where m.canWrite {
             if let q = m.quantityType {
                 write.insert(q)
                 read.insert(q)

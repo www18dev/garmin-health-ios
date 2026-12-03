@@ -125,6 +125,12 @@ struct MetricRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(metric.title).font(.system(size: 14.5))
+                    if !metric.canWrite {
+                        Text("只读").font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Theme.accent.opacity(0.15), in: Capsule())
+                            .foregroundStyle(Theme.accent)
+                    }
                     if metric.garminAlreadyWrites {
                         Text("已有").font(.system(size: 9, weight: .bold))
                             .padding(.horizontal, 5).padding(.vertical, 1)
@@ -132,20 +138,24 @@ struct MetricRow: View {
                             .foregroundStyle(Theme.amber)
                     }
                 }
-                if !metric.detail.isEmpty {
+                if !metric.canWrite {
+                    Text("Apple 不允许第三方写入").font(.system(size: 11)).foregroundStyle(Theme.accent.opacity(0.8))
+                } else if !metric.detail.isEmpty {
                     Text(metric.detail).font(.system(size: 11)).foregroundStyle(Theme.dim)
                 }
             }
             Spacer()
             Toggle("", isOn: Binding(
-                get: { store.enabledMetrics.contains(metric) },
+                get: { store.enabledMetrics.contains(metric) && metric.canWrite },
                 set: { on in
+                    guard metric.canWrite else { return }
                     if on { store.enabledMetrics.insert(metric) }
                     else { store.enabledMetrics.remove(metric) }
                 }
             ))
             .labelsHidden()
             .tint(Theme.green)
+            .disabled(!metric.canWrite)
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 11)
