@@ -3,6 +3,7 @@ import HealthKit
 
 struct DeviceView: View {
     @EnvironmentObject private var store: AppStore
+    @State private var confirmClear = false
 
     var body: some View {
         NavigationStack {
@@ -111,6 +112,43 @@ struct DeviceView: View {
                         }
                     }
 
+                    // 数据管理
+                    SectionHeader(text: "数据管理")
+                    Panel {
+                        Toggle(isOn: $store.clearBeforeSync) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("同步前清除旧数据").font(.system(size: 14.5))
+                                Text("每次同步先删掉本 App 写入的记录，避免重复累加")
+                                    .font(.system(size: 11)).foregroundStyle(Theme.dim)
+                            }
+                        }
+                        .tint(Theme.green)
+                        .padding(.horizontal, 15).padding(.vertical, 11)
+
+                        Button {
+                            confirmClear = true
+                        } label: {
+                            HStack {
+                                if store.isClearing {
+                                    ProgressView().scaleEffect(0.8)
+                                    Text("清除中…")
+                                } else {
+                                    Text("清除本 App 写入的健康数据")
+                                }
+                                Spacer()
+                                if !store.isClearing {
+                                    Image(systemName: "trash").font(.system(size: 13))
+                                }
+                            }
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 15).padding(.vertical, 14)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.isClearing || store.isSyncing)
+                    }
+
                     // 诊断日志
                     SectionHeader(text: "诊断")
                     NavigationLink {
@@ -138,6 +176,16 @@ struct DeviceView: View {
             .screenBackground()
             .navigationTitle("设备")
             .toolbarBackground(Theme.bg, for: .navigationBar)
+            .confirmationDialog(
+                "只删除 HealthBridge 写入的数据，其他 App 和 Apple Watch 的记录不受影响。",
+                isPresented: $confirmClear,
+                titleVisibility: .visible
+            ) {
+                Button("清除", role: .destructive) {
+                    Task { await store.clearAllWritten() }
+                }
+                Button("取消", role: .cancel) {}
+            }
         }
     }
 

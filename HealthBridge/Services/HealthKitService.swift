@@ -347,12 +347,43 @@ actor HealthKitService {
         return out
     }
 
-    /// 删除本 App 之前写入的某类样本（按来源只删自己的）
-    func deleteAll(metric: HealthMetric) async throws {
-        guard let type = metric.quantityType else { return }
+    /// 删除本 App 写入的某类样本，返回删除条数
+    @discardableResult
+    func deleteAll(metric: HealthMetric) async throws -> Int {
+        if metric == .sleep {
+            guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return 0 }
+            let source = HKSource.default()
+            let pred = HKQuery.predicateForObjects(from: source)
+            let found = (try? await store.samples(of: sleepType, predicate: pred, limit: HKObjectQueryNoLimit)) ?? []
+            if found.isEmpty { return 0 }
+            try await store.deleteObjects(of: sleepType, predicate: pred)
+            return found.count
+        }
+        guard let type = metric.quantityType else { return 0 }
         let source = HKSource.default()
         let predicate = HKQuery.predicateForObjects(from: source)
+        // 先数一下要删多少（deleteObjects 不返回数量）
+        let found = (try? await store.samples(of: type, predicate: predicate, limit: HKObjectQueryNoLimit)) ?? []
+        if found.isEmpty { return 0 }
         try await store.deleteObjects(of: type, predicate: predicate)
+        return found.count
+    }
+
+    /// 清除本 App 写入的全部数据（按当前启用的指标）
+    func deleteAllEnabled(_ metrics: Set<HealthMetric>) async -> (deleted: Int, errors: [String]) {
+        var total = 0
+        var errors: [String] = []
+        for m in metrics {
+            do {
+                let n = try await deleteAll(metric: m)
+                total += n
+                if n > 0 { CrashLogger.log("DELETE: \\(m.title) 删除 \\(n) 条") }
+            } catch {
+                errors.append("\\(m.title): \\(error.localizedDescription)")
+                CrashLogger.log("DELETE: \\(m.title) 失败 \\(error.localizedDescription)")
+            }
+        }
+        return (total, errors)
     }
 }
 

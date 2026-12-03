@@ -27,6 +27,12 @@ final class AppStore: ObservableObject {
     @Published var lastProbe: String?
     /// 同步结果提示（自动消失）
     @Published var toast: String?
+    /// 同步前先清空本 App 写入的旧数据
+    @Published var clearBeforeSync: Bool = false {
+        didSet { UserDefaults.standard.set(clearBeforeSync, forKey: "clearBeforeSync") }
+    }
+    /// 正在清除
+    @Published var isClearing = false
     /// 运行时读取自身签名的结果
     @Published var signatureCheck: String?
     @Published var lastReport: WriteReport?
@@ -128,6 +134,7 @@ final class AppStore: ObservableObject {
         }
         autoSyncHour = UserDefaults.standard.object(forKey: "autoSyncHour") as? Int ?? 8
         autoSyncEnabled = UserDefaults.standard.object(forKey: "autoSyncEnabled") as? Bool ?? true
+        clearBeforeSync = UserDefaults.standard.bool(forKey: "clearBeforeSync")
         if let raw = UserDefaults.standard.stringArray(forKey: "enabledMetrics"), !raw.isEmpty {
             // 过滤掉旧版本存下的只读类型，避免再次触发崩溃
             enabledMetrics = Set(raw.compactMap(HealthMetric.init(rawValue:)))
@@ -241,6 +248,11 @@ final class AppStore: ObservableObject {
             hydratedDays = Set(snap.days.map(\.date))
             if let fresh = await client.currentTokens { persistTokens(fresh) }
 
+            if clearBeforeSync {
+                CrashLogger.log("SYNC: 清除旧数据后重新写入")
+                let r = await HealthKitService.shared.deleteAllEnabled(enabledMetrics)
+                CrashLogger.log("SYNC: 已清除 \(r.deleted) 条")
+            }
             await writeToHealth(snap)
             CrashLogger.log("SYNC: 完成")
             flash(successMessage())
@@ -259,6 +271,25 @@ final class AppStore: ObservableObject {
         snapshot = snap
         saveCache(snap)
         hydratedDays = Set(days.map(\.date))
+    }
+
+    /// 手动清除本 App 写入的全部健康数据
+    func clearAllWritten() async {
+        guard !isClearing else { return }
+        isClearing = true
+        defer { isClearing = false }
+        do {
+            try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
+        } catch {
+            flash("清除失败：无健康权限")
+            return
+        }
+        let r = await HealthKitService.shared.deleteAllEnabled(enabledMetrics)
+        if r.errors.isEmpty {
+            flash("已清除 \(r.deleted) 条数据")
+        } else {
+            flash("清除 \(r.deleted) 条，\(r.errors.count) 项失败")
+        }
     }
 
     /// 弹出提示，2.5 秒后自动消失
