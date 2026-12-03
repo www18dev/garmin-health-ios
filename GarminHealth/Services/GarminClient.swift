@@ -7,6 +7,8 @@ struct GarminTokens: Codable {
     var refreshToken: String?
     var expiresAt: Date
     var username: String
+    /// 记住成功换取令牌时用的 client_id，续期时复用
+    var clientID: String?
 }
 
 enum GarminError: LocalizedError {
@@ -46,8 +48,11 @@ actor GarminClient {
     static let serviceURL = "https://mobile.integration.\(domain)/gcm/ios"
     /// 关键：grant_type 必须使用 .com 域名，写成 .cn 会返回 unsupported_grant_type
     static let grantType = "https://connectapi.garmin.com/di-oauth2-service/oauth/grant/service_ticket"
-    /// 中国区只有这个 client_id 有效（2025Q2 / 2024Q4 均不可用）
-    static let diClientID = "GARMIN_CONNECT_MOBILE_ANDROID_DI"
+    /// 中国区可用：实测 2025Q2/2024Q4 均 401，其余按顺序回退
+    static let diClientIDs = [
+        "GARMIN_CONNECT_MOBILE_ANDROID_DI",
+        "GARMIN_CONNECT_MOBILE_IOS_DI",
+    ]
 
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
 
@@ -90,7 +95,11 @@ actor GarminClient {
             guard let ticket = obj["serviceTicketId"] as? String else {
                 throw GarminError.tokenExchangeFailed("缺少 serviceTicketId")
             }
-            return try await exchange(ticket: ticket, username: username)
+            do {
+                return try await exchange(ticket: ticket, username: username)
+            } catch {
+                throw GarminError.tokenExchangeFailed("登录成功但换票失败：\(error.localizedDescription)")
+            }
         case "INVALID_USERNAME_PASSWORD":
             throw GarminError.invalidCredentials
         case "MFA_REQUIRED":
@@ -100,20 +109,23 @@ actor GarminClient {
         }
     }
 
-    private func exchange(ticket: String, username: String) async throws -> GarminTokens {
-        var form = URLComponents()
-        form.queryItems = [
-            .init(name: "client_id", value: Self.diClientID),
-            .init(name: "service_ticket", value: ticket),
-            .init(name: "grant_type", value: Self.grantType),
-            .init(name: "service_url", value: Self.serviceURL),
-        ]
-        let body = (form.percentEncodedQuery ?? "").data(using: .utf8)
+    /// percent 编码：保留 RFC3986 unreserved 字符
+    private static func enc(_ s: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
+    }
+
+    /// 调用 DI 令牌端点
+    private func diTokenRequest(pairs: [(String, String)], clientID: String) async throws -> (Int, Data) {
+        let body = pairs
+            .map { "\(Self.enc($0.0))=\(Self.enc($0.1))" }
+            .joined(separator: "&")
+            .data(using: .utf8)
 
         var req = URLRequest(url: URL(string: Self.diAuthURL)!)
         req.httpMethod = "POST"
-        // Basic 认证：base64("client_id:")
-        let basic = Data("\(Self.diClientID):".utf8).base64EncodedString()
+        let basic = Data("\(clientID):".utf8).base64EncodedString()
         req.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json,text/html;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
@@ -122,21 +134,50 @@ actor GarminClient {
         req.httpBody = body
 
         let (data, resp) = try await session.data(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard code == 200,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let at = json["access_token"] as? String else {
-            throw GarminError.tokenExchangeFailed("HTTP \(code) \(String(data: data, encoding: .utf8)?.prefix(120) ?? "")")
+        return ((resp as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+
+    /// 最近一次换票的原始响应，供 UI 展示排查
+    private(set) var lastExchangeDebug: String = ""
+
+    /// 单独暴露给 UI：调用登录并返回调试文本
+    func debugLogin(username: String, password: String) async -> String {
+        do { _ = try await login(username: username, password: password); return "成功" }
+        catch { return lastExchangeDebug.isEmpty ? error.localizedDescription : lastExchangeDebug }
+    }
+
+    /// 用 service ticket 换 access token，逐个 client_id 尝试
+    private func exchange(ticket: String, username: String) async throws -> GarminTokens {
+        var lastError = ""
+        for clientID in Self.diClientIDs {
+            let pairs: [(String, String)] = [
+                ("client_id", clientID),
+                ("service_ticket", ticket),
+                ("grant_type", Self.grantType),
+                ("service_url", Self.serviceURL),
+            ]
+            let (code, data) = try await diTokenRequest(pairs: pairs, clientID: clientID)
+            let raw = String(data: data, encoding: .utf8) ?? "<binary>"
+            lastExchangeDebug = "[\(clientID)] HTTP \(code) → \(raw.prefix(160))"
+            guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let at = obj["access_token"] as? String else {
+                lastError = "\(clientID): HTTP \(code) \(raw.prefix(80))"
+                continue
+            }
+            let expiresIn: Double = (obj["expires_in"] as? Double)
+                ?? (obj["expires_in"] as? Int).map(Double.init)
+                ?? 3600
+            let t = GarminTokens(
+                accessToken: at,
+                refreshToken: obj["refresh_token"] as? String,
+                expiresAt: Date().addingTimeInterval(expiresIn),
+                username: username,
+                clientID: clientID
+            )
+            tokens = t
+            return t
         }
-        let expiresIn = json["expires_in"] as? Double ?? 3600
-        let t = GarminTokens(
-            accessToken: at,
-            refreshToken: json["refresh_token"] as? String,
-            expiresAt: Date().addingTimeInterval(expiresIn),
-            username: username
-        )
-        tokens = t
-        return t
+        throw GarminError.tokenExchangeFailed(lastError.isEmpty ? "所有 client_id 均失败" : lastError)
     }
 
     // MARK: 令牌续期
@@ -147,33 +188,27 @@ actor GarminClient {
             return t.accessToken
         }
         if let refreshing { return try await refreshing.value.accessToken }
-        let task = Task<GarminTokens, Error> { [session] in
+        let task = Task<GarminTokens, Error> { [self] in
             guard let rt = t.refreshToken else { throw GarminError.refreshFailed }
-            var form = URLComponents()
-            form.queryItems = [
-                .init(name: "grant_type", value: "refresh_token"),
-                .init(name: "client_id", value: Self.diClientID),
-                .init(name: "refresh_token", value: rt),
-            ]
-            var req = URLRequest(url: URL(string: Self.diAuthURL)!)
-            req.httpMethod = "POST"
-            let basic = Data("\(Self.diClientID):".utf8).base64EncodedString()
-            req.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
-            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            req.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-            req.httpBody = (form.percentEncodedQuery ?? "").data(using: .utf8)
-            let (data, resp) = try await session.data(for: req)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200,
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let at = json["access_token"] as? String else {
+            let cid = t.clientID ?? Self.diClientIDs[0]
+            let (code, data) = try await diTokenRequest(
+                pairs: [("grant_type", "refresh_token"), ("client_id", cid), ("refresh_token", rt)],
+                clientID: cid
+            )
+            guard code == 200,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let at = obj["access_token"] as? String else {
                 throw GarminError.refreshFailed
             }
-            let expiresIn = json["expires_in"] as? Double ?? 3600
+            let expiresIn: Double = (obj["expires_in"] as? Double)
+                ?? (obj["expires_in"] as? Int).map(Double.init)
+                ?? 3600
             return GarminTokens(
                 accessToken: at,
-                refreshToken: json["refresh_token"] as? String ?? rt,
+                refreshToken: obj["refresh_token"] as? String ?? rt,
                 expiresAt: Date().addingTimeInterval(expiresIn),
-                username: t.username
+                username: t.username,
+                clientID: cid
             )
         }
         refreshing = task
