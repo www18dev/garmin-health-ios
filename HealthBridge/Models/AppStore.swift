@@ -267,6 +267,17 @@ final class AppStore: ObservableObject {
         return "同步完成 · 写入 \(saved) 条 / \(items) 类"
     }
 
+    /// 探测 HealthKit 可用性，结果写入 lastProbe
+    func probeHealth() async {
+        signatureCheck = HealthKitService.embeddedEntitlements()
+        guard HKHealthStore.isHealthDataAvailable() else {
+            lastProbe = "❌ 设备不支持健康数据"
+            return
+        }
+        let p = await HealthKitService.shared.probeEntitlement()
+        lastProbe = p.ok ? "✅ \(p.detail)" : "❌ \(p.detail)"
+    }
+
     private func writeToHealth(_ snap: SyncSnapshot) async {
         CrashLogger.log("WRITE: 进入，enabled=\(enabledMetrics.map(\.rawValue).sorted())")
         guard !enabledMetrics.isEmpty else { return }
