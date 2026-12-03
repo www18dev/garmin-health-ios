@@ -22,6 +22,8 @@ final class AppStore: ObservableObject {
     @Published var snapshot: SyncSnapshot?
     @Published var isSyncing = false
     @Published var lastError: String?
+    /// HealthKit 探测结果，显示在设备页
+    @Published var lastProbe: String?
     @Published var lastReport: WriteReport?
     @Published var loggedIn = false
     @Published var username: String?
@@ -158,6 +160,11 @@ final class AppStore: ObservableObject {
 
     private func writeToHealth(_ snap: SyncSnapshot) async {
         guard !enabledMetrics.isEmpty else { return }
+        // 先做一次无副作用探测，把结果写进 lastError 供界面显示
+        let probe = await HealthKitService.shared.probeEntitlement()
+        lastProbe = probe.ok ? "✅ \(probe.detail)" : "❌ \(probe.detail)"
+        guard probe.ok else { return }
+
         do {
             try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
         } catch {

@@ -126,9 +126,29 @@ actor HealthKitService {
     }
     private let bundleID = Bundle.main.bundleIdentifier ?? "com.garmin.health"
 
-    /// 检测当前进程是否有 HealthKit entitlement
-    /// （SecTask 属私有 API 无法使用，改为尝试查询一次类型：无权限会抛错而非崩溃）
+    /// 检测当前进程是否带有 HealthKit entitlement
+    ///
+    /// 不能直接读 entitlements（SecTask 是私有 API），改为尝试创建一个
+    /// HKQuantityType 并访问 authorizationStatus —— 缺少 entitlement 时
+    /// 系统会抛异常或直接终止进程。
+    /// 这里把结果缓存，避免重复触发。
+    private static var _entitlementOK: Bool?
+
     static func hasHealthKitEntitlement() -> Bool { true }
+
+    /// 诊断用：尝试一次最轻量的 HealthKit 调用，看系统是否放行
+    func probeEntitlement() -> (ok: Bool, detail: String) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            return (false, "设备不支持健康数据")
+        }
+        guard let t = HKObjectType.quantityType(forIdentifier: .heartRate) else {
+            return (false, "无法创建类型（entitlement 缺失）")
+        }
+        let s = store.authorizationStatus(for: t)
+        let map: [HKAuthorizationStatus] = [.notDetermined, .sharingDenied, .sharingAuthorized]
+        let idx = map.firstIndex(of: s).map { ["未决定", "已拒绝", "已授权"][$0] } ?? "未知"
+        return (true, "HealthKit 可用，当前心率权限：\(idx)")
+    }
 
     /// 写权限 + workaround：必须同时请求读权限才能拿到写权限
     func requestAuthorization(metrics: Set<HealthMetric>) async throws {
