@@ -34,7 +34,13 @@ struct DeviceView: View {
                         if let r = store.lastReport {
                             ListRow(label: "上次写入", value: summary(r))
                         }
-                        ListRow(label: "健康权限", value: store.lastProbe ?? "未检测", valueColor: store.lastProbe?.hasPrefix("✅") == true ? Theme.green : Theme.amber)
+                        Button {
+                            Task { await store.probeHealth() }
+                        } label: {
+                            ListRow(label: "健康权限", value: store.lastProbe ?? "未检测，点此检测",
+                                    valueColor: store.lastProbe?.hasPrefix("✅") == true ? Theme.green : Theme.amber)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     Button {

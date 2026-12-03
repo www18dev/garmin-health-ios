@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import BackgroundTasks
 import WidgetKit
+import HealthKit
 
 public enum AppTab: Hashable { case health, workout, device, me }
 
@@ -83,6 +84,8 @@ final class AppStore: ObservableObject {
         // 任何一步都不能让 App 起不来
         loadTokens()
         loadCache()
+        // 启动即探测，界面上随时能看到签名状态
+        await probeHealth()
         // 首次启动不自动拉数据，避免一进来就崩溃且无从救援
         if !loggedIn { showLogin = true }
     }
@@ -128,6 +131,10 @@ final class AppStore: ObservableObject {
         isSyncing = true
         lastError = nil
         defer { isSyncing = false }
+
+        // 第一步就探测 HealthKit，结果立刻显示，避免崩溃时什么都看不到
+        await probeHealth()
+
         do {
             let days = max(1, min(syncDays, 60))
             var results: [DayData] = []
@@ -158,12 +165,23 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// 单独探测 HealthKit 可用性，结果写入 lastProbe
+    func probeHealth() async {
+        #if targetEnvironment(simulator)
+        lastProbe = "模拟器"
+        #else
+        guard HKHealthStore.isHealthDataAvailable() else {
+            lastProbe = "❌ 设备不支持健康数据"
+            return
+        }
+        let p = await HealthKitService.shared.probeEntitlement()
+        lastProbe = p.ok ? "✅ \(p.detail)" : "❌ \(p.detail)"
+        #endif
+    }
+
     private func writeToHealth(_ snap: SyncSnapshot) async {
         guard !enabledMetrics.isEmpty else { return }
-        // 先做一次无副作用探测，把结果写进 lastError 供界面显示
-        let probe = await HealthKitService.shared.probeEntitlement()
-        lastProbe = probe.ok ? "✅ \(probe.detail)" : "❌ \(probe.detail)"
-        guard probe.ok else { return }
+        guard lastProbe?.hasPrefix("✅") == true else { return }
 
         do {
             try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
