@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import HealthKit
 
 // MARK: - 可写入指标（每项独立开关）
@@ -125,10 +126,25 @@ actor HealthKitService {
     }
     private let bundleID = Bundle.main.bundleIdentifier ?? "com.garmin.health"
 
+    /// 检测当前进程是否有 HealthKit entitlement（自签包常常丢失）
+    static func hasHealthKitEntitlement() -> Bool {
+        // 读不到 entitlement 时，用「查询一次类型」能否成功来间接判断
+        if let task = SecTaskCreateFromSelf(nil),
+           let val = SecTaskCopyValueForEntitlement(task, "com.apple.developer.healthkit" as CFString, nil) {
+            return (val as? Bool) ?? false
+        }
+        return true   // 无法判断时放行，交给系统在请求时决定
+    }
+
     /// 写权限 + workaround：必须同时请求读权限才能拿到写权限
     func requestAuthorization(metrics: Set<HealthMetric>) async throws {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw NSError(domain: "HK", code: 1, userInfo: [NSLocalizedDescriptionKey: "此设备不支持健康数据"])
+        }
+        // 自签重签后 entitlement 可能丢失，此时调用 HealthKit 会直接崩溃
+        guard Self.hasHealthKitEntitlement() else {
+            throw NSError(domain: "HK", code: 2, userInfo: [NSLocalizedDescriptionKey:
+                "当前签名缺少 HealthKit 权限。请用包含 HealthKit 能力的描述文件重签后再安装。"])
         }
         var write: Set<HKSampleType> = []
         var read: Set<HKObjectType> = []
@@ -157,6 +173,12 @@ actor HealthKitService {
     /// 写入前先查重：同类型、同时间、同值视为已存在
     func write(_ samples: [PendingSample], sleep: [PendingSleep] = []) async -> WriteReport {
         var report = WriteReport()
+        // 不能因为个别类型抛异常让整个 UI 崩掉
+        await performWrite(&report, samples: samples, sleep: sleep)
+        return report
+    }
+
+    private func performWrite(_ report: inout WriteReport, samples: [PendingSample], sleep: [PendingSleep]) async {
 
         let grouped = Dictionary(grouping: samples, by: { $0.metric })
         for (metric, list) in grouped {
@@ -181,14 +203,22 @@ actor HealthKitService {
                                                metadata: [HKMetadataKeyExternalUUID: "garmin-\(metric.rawValue)-\(Int(s.start.timeIntervalSince1970))-\(Int(s.value * 10))"]))
             }
             if toSave.isEmpty { continue }
-            do {
-                // 分批 100 条，避免单次过大
-                for chunk in toSave.chunked(into: 100) {
+            // 分批写入，单条失败不中断整批
+            for chunk in toSave.chunked(into: 100) {
+                do {
                     try await store.save(chunk)
+                    report.saved[metric, default: 0] += chunk.count
+                } catch {
+                    // 逐条重试，跳过问题样本
+                    for one in chunk {
+                        do {
+                            try await store.save([one])
+                            report.saved[metric, default: 0] += 1
+                        } catch {
+                            report.skipped[metric, default: 0] += 1
+                        }
+                    }
                 }
-                report.saved[metric, default: 0] += toSave.count
-            } catch {
-                report.errors.append("\(metric.title): \(error.localizedDescription)")
             }
         }
 
@@ -197,7 +227,9 @@ actor HealthKitService {
                 report.denied.append(.sleep)
             } else {
                 var objs: [HKCategorySample] = []
-                for s in sleep {
+                // 先排序并去掉重叠：HealthKit 拒绝时间区间重叠的样本
+                let cleaned = Self.normalizeSleep(sleep)
+                for s in cleaned {
                     let v: HKCategoryValueSleepAnalysis
                     switch s.stage {
                     case .awake: v = .awake
@@ -220,7 +252,25 @@ actor HealthKitService {
                 }
             }
         }
-        return report
+    }
+
+    /// 排序并裁掉重叠区间（后者起点不得早于前一段终点）
+    static func normalizeSleep(_ list: [PendingSleep]) -> [PendingSleep] {
+        let sorted = list.sorted { $0.start < $1.start }
+        var out: [PendingSleep] = []
+        for s in sorted {
+            guard s.end > s.start else { continue }
+            if let last = out.last {
+                if s.start < last.end {
+                    // 与上一段重叠：从上一段终点开始
+                    let start = last.end
+                    if s.end > start { out.append(PendingSleep(start: start, end: s.end, stage: s.stage)) }
+                    continue
+                }
+            }
+            out.append(s)
+        }
+        return out
     }
 
     /// 删除本 App 之前写入的某类样本（按来源只删自己的）

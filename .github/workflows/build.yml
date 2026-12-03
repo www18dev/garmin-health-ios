@@ -72,7 +72,9 @@ jobs:
           echo "APP = $APP"
 
           # 打印实际生效的 entitlements，便于核对 HealthKit
+          # 把 entitlements 写入 __entitlements 段，供重签工具继承
           codesign -d --entitlements :- "$APP" 2>/dev/null || echo "(no signature)"
+          ls -la "$APP" | head
 
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/

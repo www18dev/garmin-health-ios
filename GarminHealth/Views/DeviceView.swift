@@ -9,7 +9,7 @@ struct DeviceView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     // 设备
-                    SectionHeader(text: "已添加的设备").padding(.horizontal, 14)
+                    SectionHeader(text: "已添加的设备")
                     if let d = store.snapshot?.device {
                         HStack(spacing: 14) {
                             Image(systemName: "applewatch").font(.system(size: 30)).foregroundStyle(Theme.accent)
@@ -23,11 +23,10 @@ struct DeviceView: View {
                         .padding(15)
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
                         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
-                        .padding(.horizontal, 14)
                     }
 
                     // 同步
-                    SectionHeader(text: "健康同步").padding(.horizontal, 14)
+                    SectionHeader(text: "健康同步")
                     Panel {
                         ListRow(label: "连接状态", value: store.loggedIn ? "已连接" : "未登录", valueColor: store.loggedIn ? Theme.green : Theme.accent)
                         ListRow(label: "上次同步", value: store.snapshot.map { Self.df.string(from: $0.pulledAt) } ?? "从未")
@@ -36,7 +35,6 @@ struct DeviceView: View {
                             ListRow(label: "上次写入", value: summary(r))
                         }
                     }
-                    .padding(.horizontal, 14)
 
                     Button {
                         Task { await store.sync() }
@@ -50,11 +48,10 @@ struct DeviceView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.accent)
                     .disabled(store.isSyncing)
-                    .padding(.horizontal, 14)
                     .padding(.top, 11)
 
                     // 写入开关
-                    SectionHeader(text: "写入 Apple 健康").padding(.horizontal, 14)
+                    SectionHeader(text: "写入 Apple 健康")
                     Text("Garmin Connect 不写的指标默认开启；它已经写入的默认关闭，避免重复。")
                         .font(.system(size: 12)).foregroundStyle(Theme.dim)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,13 +62,13 @@ struct DeviceView: View {
                             MetricRow(metric: m)
                         }
                     }
-                    .padding(.horizontal, 14)
 
                     if let err = store.lastError {
                         Text(err).font(.footnote).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 18).padding(.top, 10)
+                            .padding(.top, 10)
                     }
                 }
+                .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             }
             .screenBackground()
