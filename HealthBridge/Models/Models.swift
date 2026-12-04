@@ -45,19 +45,15 @@ struct GarminHRDay: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         restingHeartRate = try? c.decodeIfPresent(Int.self, forKey: .restingHeartRate)
 
-        guard let rows = try? c.decodeIfPresent([[Double?]?].self, forKey: .heartRateValues) else {
+        // 先按 [[Double?]?] 解；失败再退回逐项宽松解析，避免整天数据丢失
+        if let rows = try? c.decodeIfPresent([[Double?]?].self, forKey: .heartRateValues) {
+            heartRateValues = rows.compactMap { row -> [Double]? in
+                guard let row, row.count >= 2,
+                      let t = row[0], let v = row[1], v > 0 else { return nil }
+                return [t, v]
+            }
+        } else {
             heartRateValues = nil
-            return
-        }
-        // 逐行容错：单行格式不对时跳过该行，不影响其他数据
-        guard let rows else {
-            heartRateValues = nil
-            return
-        }
-        heartRateValues = rows.compactMap { row -> [Double]? in
-            guard let row, row.count >= 2,
-                  let t = row[0], let v = row[1], v > 0 else { return nil }
-            return [t, v]
         }
     }
 
