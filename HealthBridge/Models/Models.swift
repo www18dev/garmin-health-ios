@@ -50,7 +50,11 @@ struct GarminHRDay: Codable {
             return
         }
         // 逐行容错：单行格式不对时跳过该行，不影响其他数据
-        heartRateValues = rows?.compactMap { row -> [Double]? in
+        guard let rows else {
+            heartRateValues = nil
+            return
+        }
+        heartRateValues = rows.compactMap { row -> [Double]? in
             guard let row, row.count >= 2,
                   let t = row[0], let v = row[1], v > 0 else { return nil }
             return [t, v]
