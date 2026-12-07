@@ -29,7 +29,7 @@ struct WorkoutView: View {
             }
             .screenBackground()
             .navigationTitle("运动")
-            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .refreshable { await store.sync() }
         }
     }
@@ -72,8 +72,7 @@ struct ActivityCard: View {
             Spacer(minLength: 0)
         }
         .padding(15)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+        .liquidSurface(cornerRadius: 20)
     }
 
     private func icon(_ t: String) -> String {

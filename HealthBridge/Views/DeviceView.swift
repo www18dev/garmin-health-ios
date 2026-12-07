@@ -23,8 +23,7 @@ struct DeviceView: View {
                             Spacer()
                         }
                         .padding(15)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+                        .liquidSurface(cornerRadius: 20, tint: Theme.accent.opacity(0.10))
                     }
 
                     // 同步
@@ -58,7 +57,7 @@ struct DeviceView: View {
                                 Label("请求健康授权", systemImage: "heart.text.square")
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .liquidProminentButton()
                             .tint(Theme.accent)
                             .disabled(store.healthDiagnostic?.canRequestAuthorization == false)
 
@@ -71,7 +70,7 @@ struct DeviceView: View {
                                 Image(systemName: "doc.on.doc")
                                     .frame(width: 42, height: 34)
                             }
-                            .buttonStyle(.bordered)
+                            .liquidButton()
                             .tint(Theme.dim)
                         }
                         .padding(.horizontal, 15).padding(.vertical, 12)
@@ -122,7 +121,7 @@ struct DeviceView: View {
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .liquidProminentButton()
                     .tint(Theme.accent)
                     .disabled(store.isSyncing)
                     .padding(.top, 11)
@@ -189,8 +188,7 @@ struct DeviceView: View {
                                 .foregroundStyle(Color(hex: 0x4A4F5F))
                         }
                         .padding(15)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
-                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line, lineWidth: 0.8))
+                        .liquidSurface(cornerRadius: 18, tint: Theme.blue.opacity(0.06), interactive: true)
                     }
 
                     if let err = store.lastError {
@@ -203,7 +201,7 @@ struct DeviceView: View {
             }
             .screenBackground()
             .navigationTitle("设备")
-            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .confirmationDialog(
                 "只删除 HealthBridge 写入的数据，其他 App 和 Apple Watch 的记录不受影响。",
                 isPresented: $confirmClear,

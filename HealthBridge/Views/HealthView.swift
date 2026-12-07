@@ -44,7 +44,7 @@ struct HealthView: View {
             }
             .screenBackground()
             .navigationTitle("健康")
-            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { Task { await store.sync() } } label: {
@@ -82,20 +82,22 @@ struct HealthView: View {
             }
             Text("\(fmt(d.sleepSeconds)) · \(timeRange(d))")
                 .font(.system(size: 13)).foregroundStyle(Theme.dim)
-            HStack(spacing: 8) {
-                if let s = d.hrvStatus { Chip(text: hrvLabel(s), tone: s == "BALANCED" ? .good : .warn) }
-                Chip(text: "HRV \(d.hrvNightly.map { Int($0) } ?? 0) ms", tone: .good)
-                Chip(text: "静息 \(d.restingHR ?? 0) bpm", tone: .good)
+            LiquidGlassContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    if let s = d.hrvStatus { Chip(text: hrvLabel(s), tone: s == "BALANCED" ? .good : .warn) }
+                    Chip(text: "HRV \(d.hrvNightly.map { Int($0) } ?? 0) ms", tone: .good)
+                    Chip(text: "静息 \(d.restingHR ?? 0) bpm", tone: .good)
+                }
             }
             .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .background(
-            LinearGradient(colors: [Color(hex: 0x1E2130), Color(hex: 0x141620)], startPoint: .topLeading, endPoint: .bottomTrailing),
+            LinearGradient(colors: [Theme.violet.opacity(0.30), Theme.card.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: 22)
         )
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.line, lineWidth: 0.8))
+        .liquidSurface(cornerRadius: 22, tint: Theme.violet.opacity(0.16))
     }
 
     private func stepsCard(_ d: DayData) -> some View {
@@ -111,8 +113,7 @@ struct HealthView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+        .liquidSurface(cornerRadius: 20)
     }
 
     private func sleepCard(_ d: DayData) -> some View {
@@ -131,8 +132,7 @@ struct HealthView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+        .liquidSurface(cornerRadius: 20)
     }
 
     private func legend(_ name: String, _ st: SleepStage, _ sec: Int) -> some View {
@@ -156,8 +156,7 @@ struct HealthView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+        .liquidSurface(cornerRadius: 20)
     }
 
     private func vo2Card() -> some View {
@@ -174,8 +173,7 @@ struct HealthView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+        .liquidSurface(cornerRadius: 20)
     }
 
     /// 单张指标卡：标题不换行、数值不换行、单位小一号
@@ -212,8 +210,7 @@ struct HealthView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+        .liquidSurface(cornerRadius: 20)
     }
 
     private var emptyState: some View {
@@ -223,7 +220,7 @@ struct HealthView: View {
             Text(store.loggedIn ? "下拉刷新或点击右上角同步" : "请先登录 Garmin 账号")
                 .font(.footnote).foregroundStyle(Theme.dim)
             if !store.loggedIn {
-                Button("登录") { store.showLogin = true }.buttonStyle(.borderedProminent)
+                Button("登录") { store.showLogin = true }.liquidProminentButton()
             }
         }
         .padding(.top, 100)

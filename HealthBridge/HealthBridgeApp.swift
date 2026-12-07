@@ -68,6 +68,7 @@ struct RootView: View {
                 .tag(AppTab.me)
         }
         .tint(Theme.accent)
+        .liquidTabBarBehavior()
         .preferredColorScheme(.dark)
         .sheet(isPresented: $store.showLogin) {
             LoginView()
@@ -79,8 +80,7 @@ struct RootView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Theme.line, lineWidth: 0.8))
+                    .liquidSurface(cornerRadius: 50, tint: Theme.card2.opacity(0.30), interactive: true)
                     .padding(.bottom, 96)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .animation(.spring(duration: 0.3), value: store.toast)

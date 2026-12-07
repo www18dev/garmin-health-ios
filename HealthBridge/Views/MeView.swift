@@ -20,8 +20,7 @@ struct MeView: View {
                         Spacer()
                     }
                     .padding(15)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line, lineWidth: 0.8))
+                    .liquidSurface(cornerRadius: 20, tint: Theme.violet.opacity(0.10))
                     .padding(.horizontal, 14).padding(.top, 8)
 
                     SectionHeader(text: "同步设置").padding(.horizontal, 14)
@@ -80,7 +79,7 @@ struct MeView: View {
             }
             .screenBackground()
             .navigationTitle("我的")
-            .toolbarBackground(Theme.bg, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
         }
     }
 }
@@ -132,6 +131,7 @@ struct LoginView: View {
                             Spacer()
                         }
                     }
+                    .liquidProminentButton()
                     .disabled(username.isEmpty || password.isEmpty || busy)
                 }
 

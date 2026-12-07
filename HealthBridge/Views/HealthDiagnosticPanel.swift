@@ -53,7 +53,7 @@ struct HealthDiagnosticPanel: View {
                         Label("打开设置", systemImage: "gear")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .liquidButton()
                     .tint(Theme.blue)
                 }
 
@@ -64,16 +64,13 @@ struct HealthDiagnosticPanel: View {
                     Label("复制诊断", systemImage: "doc.on.doc")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .liquidButton()
                 .tint(Theme.dim)
             }
         }
         .padding(.horizontal, 15)
         .padding(.vertical, 12)
-        .background(Theme.card2.opacity(0.8))
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.line).frame(height: 0.6)
-        }
+        .liquidSurface(cornerRadius: 18, tint: Theme.blue.opacity(0.08))
     }
 
     private func openSettings() {
