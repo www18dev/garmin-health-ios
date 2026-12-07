@@ -73,7 +73,7 @@ struct MeView: View {
                     }
                     .padding(.horizontal, 14)
 
-                    Text("HealthBridge · 0.7.1 (build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
+                    Text("HealthBridge · \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
                         .font(.system(size: 11)).foregroundStyle(Theme.dim).padding(.top, 20)
                 }
                 .padding(.bottom, 24)

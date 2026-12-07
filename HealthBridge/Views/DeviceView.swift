@@ -1,5 +1,6 @@
 import SwiftUI
 import HealthKit
+import UIKit
 
 struct DeviceView: View {
     @EnvironmentObject private var store: AppStore
@@ -43,10 +44,37 @@ struct DeviceView: View {
                         }
                         .buttonStyle(.plain)
 
-                        if let sig = store.signatureCheck {
-                            ListRow(label: "签名检查", value: sig,
-                                    valueColor: sig.hasPrefix("✅") ? Theme.green : Theme.accent)
+                        if let d = store.healthDiagnostic {
+                            HealthDiagnosticPanel(diagnostic: d)
+                        } else if let sig = store.signatureCheck {
+                            ListRow(label: "运行身份", value: sig,
+                                    valueColor: Theme.amber)
                         }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                Task { await store.requestHealthAuthorization() }
+                            } label: {
+                                Label("请求健康授权", systemImage: "heart.text.square")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(Theme.accent)
+                            .disabled(store.healthDiagnostic?.canRequestAuthorization == false)
+
+                            Button {
+                                if let text = store.healthDiagnostic?.copyText ?? store.signatureCheck {
+                                    UIPasteboard.general.string = text
+                                    store.flash("诊断信息已复制")
+                                }
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .frame(width: 42, height: 34)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(Theme.dim)
+                        }
+                        .padding(.horizontal, 15).padding(.vertical, 12)
                     }
 
                     // 同步范围：直接在这里选，不用跳设置页

@@ -104,6 +104,48 @@ public struct WriteReport {
     public var denied: [HealthMetric] = []
 }
 
+/// HealthKit 诊断等级。包内声明存在，不等于当前运行进程可以使用 HealthKit。
+public enum HealthDiagnosticLevel: String, Sendable {
+    case good, warning, error
+}
+
+/// 设备页使用的 HealthKit 诊断结果。
+public struct HealthKitDiagnostic: Sendable {
+    public let level: HealthDiagnosticLevel
+    public let title: String
+    public let detail: String
+    public let recommendation: String
+    public let runtimeBundleID: String
+    public let executable: String
+    public let installation: String
+    public let declaration: String
+    public let authorization: String
+    public let likelyContainer: Bool
+    public let canRequestAuthorization: Bool
+
+    public var icon: String {
+        switch level {
+        case .good: return "checkmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "xmark.octagon.fill"
+        }
+    }
+
+    public var copyText: String {
+        """
+        HealthBridge HealthKit 诊断
+        结果：\(title)
+        说明：\(detail)
+        建议：\(recommendation)
+        安装环境：\(installation)
+        Bundle ID：\(runtimeBundleID)
+        可执行文件：\(executable)
+        包内声明：\(declaration)
+        授权状态：\(authorization)
+        """
+    }
+}
+
 // MARK: - HealthKit 服务
 
 actor HealthKitService {
@@ -115,47 +157,129 @@ actor HealthKitService {
         _store = s
         return s
     }
-    private let bundleID = Bundle.main.bundleIdentifier ?? "com.healthbridge.app"
-
-    /// 检测当前进程是否带有 HealthKit entitlement
-    ///
-    /// 不能直接读 entitlements（SecTask 是私有 API），改为尝试创建一个
-    /// HKQuantityType 并访问 authorizationStatus —— 缺少 entitlement 时
-    /// 系统会抛异常或直接终止进程。
-    /// 这里把结果缓存，避免重复触发。
-    private static var _entitlementOK: Bool?
-
-    static func hasHealthKitEntitlement() -> Bool { true }
-
-    /// 读取本进程签名里的 entitlements 原文（用于界面诊断）
-    ///
-    /// 方式：读 `_CodeSignature/CodeResources` 拿不到 entitlement，
-    /// 改从 dyld 加载的二进制 `__TEXT,__entitlements` 段读取。
-    static func embeddedEntitlements() -> String {
-        guard let exe = Bundle.main.executableURL?.path else { return "找不到可执行文件" }
-        // 直接扫描可执行文件里的 plist 片段
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: exe)) else {
-            return "读不到二进制"
-        }
-        let key = Data("com.apple.developer.healthkit".utf8)
-        guard data.range(of: key) != nil else {
-            return "❌ 签名中不含 HealthKit 权限"
-        }
-        return "✅ 签名含 HealthKit 权限"
+    /// 这个值只能表示设备支持 HealthKit，不能冒充签名检查结果。
+    static func hasHealthKitEntitlement() -> Bool {
+        HKHealthStore.isHealthDataAvailable()
     }
 
-    /// 诊断用：尝试一次最轻量的 HealthKit 调用，看系统是否放行
-    func probeEntitlement() -> (ok: Bool, detail: String) {
+    /// 仅用于显示包内是否编译了 HealthKit 声明；运行时是否有效由 diagnose() 判断。
+    static func embeddedEntitlements() -> String {
+        guard let url = Bundle.main.executableURL,
+              let data = try? Data(contentsOf: url) else {
+            return "❌ 无法读取应用二进制"
+        }
+        let hasTemplate = data.range(of: Data("com.apple.developer.healthkit".utf8)) != nil
+        return hasTemplate ? "包内含 HealthKit 声明" : "包内没有 HealthKit 声明"
+    }
+
+    /// 识别动态容器、扩展宿主或普通独立安装。
+    private static func installationInfo() -> (name: String, likelyContainer: Bool, executable: String) {
+        let bundle = Bundle.main
+        let executable = bundle.executableURL?.path ?? "?"
+        let bundlePath = bundle.bundleURL.path
+        let runtimeID = bundle.bundleIdentifier ?? "?"
+        let lower = (bundlePath + " " + executable + " " + runtimeID).lowercased()
+        if lower.contains("livecontainer") || lower.contains("dynamiccow") {
+            return ("动态容器（LiveContainer/DynamicCow）", true, executable)
+        }
+        // 动态加载时路径不一定包含 LiveContainer，但宿主 Bundle ID 往往会暴露出来。
+        if runtimeID != "com.healthbridge.app" && runtimeID != "?" {
+            return ("运行时身份不是 HealthBridge（可能是容器宿主）", true, executable)
+        }
+        if lower.contains("altstore") || lower.contains("sidestore") {
+            return ("重签安装（AltStore/SideStore）", false, executable)
+        }
+        return ("独立安装", false, executable)
+    }
+
+    /// 把系统错误转换成用户能执行的提示，并保留原始错误用于日志。
+    static func describeAuthorizationError(_ error: Error) -> (title: String, detail: String) {
+        let ns = error as NSError
+        let raw = ns.localizedDescription.isEmpty ? "未知系统错误" : ns.localizedDescription
+        let lower = raw.lowercased()
+        let isDenied = lower.contains("denied") || raw.contains("拒绝") || raw.contains("禁止")
+        let isCancel = lower.contains("cancel") || raw.contains("取消")
+        if isDenied {
+            return ("健康权限被拒绝", "系统拒绝了写入权限：\(raw)。请到 设置 → 隐私与安全性 → 健康 → HealthBridge 中打开相应项目。")
+        }
+        if isCancel {
+            return ("健康授权未完成", "授权面板被取消或系统没有完成回调：\(raw)。请重新检测后再请求一次。")
+        }
+        return ("健康授权失败", "系统返回：\(raw)。如果当前通过 LiveContainer 运行，请改为直接签名安装；如果是普通安装，请查看运行日志。")
+    }
+
+    /// 生成可直接显示给用户的诊断结果。不会把“包内有字符串”当成真实签名通过。
+    func diagnose() -> HealthKitDiagnostic {
+        let info = Self.installationInfo()
+        let declaration = Self.embeddedEntitlements()
+        let runtimeID = Bundle.main.bundleIdentifier ?? "?"
         guard HKHealthStore.isHealthDataAvailable() else {
-            return (false, "设备不支持健康数据")
+            return HealthKitDiagnostic(level: .error, title: "设备不支持 HealthKit",
+                                       detail: "当前系统没有可用的健康数据服务。",
+                                       recommendation: "请在支持 HealthKit 的 iPhone 上运行。",
+                                       runtimeBundleID: runtimeID, executable: info.executable,
+                                       installation: info.name, declaration: declaration,
+                                       authorization: "不可用", likelyContainer: info.likelyContainer,
+                                       canRequestAuthorization: false)
         }
-        guard let t = HKObjectType.quantityType(forIdentifier: .heartRate) else {
-            return (false, "无法创建类型（entitlement 缺失）")
+
+        guard let type = HKObjectType.quantityType(forIdentifier: .heartRate) else {
+            return HealthKitDiagnostic(level: .error, title: "无法创建 HealthKit 类型",
+                                       detail: "运行时没有得到心率类型，通常表示签名或容器环境不完整。",
+                                       recommendation: "删除当前 App，并用普通签名方式重新安装；不要通过 LiveContainer 运行。",
+                                       runtimeBundleID: runtimeID, executable: info.executable,
+                                       installation: info.name, declaration: declaration,
+                                       authorization: "无法读取", likelyContainer: info.likelyContainer,
+                                       canRequestAuthorization: false)
         }
-        let s = store.authorizationStatus(for: t)
-        let map: [HKAuthorizationStatus] = [.notDetermined, .sharingDenied, .sharingAuthorized]
-        let idx = map.firstIndex(of: s).map { ["未决定", "已拒绝", "已授权"][$0] } ?? "未知"
-        return (true, "HealthKit 可用，当前心率权限：\(idx)")
+        let status = store.authorizationStatus(for: type)
+        let statusText: String
+        switch status {
+        case .notDetermined: statusText = "未决定"
+        case .sharingDenied: statusText = "已拒绝"
+        case .sharingAuthorized: statusText = "已授权"
+        @unknown default: statusText = "未知"
+        }
+
+        if info.likelyContainer {
+            return HealthKitDiagnostic(level: .error, title: "当前运行在动态容器中",
+                                       detail: "HealthKit 授权绑定的是容器宿主身份，不能稳定绑定 HealthBridge。静态包内声明仍可能存在，所以不能仅凭“含 HealthKit 声明”判断可用。",
+                                       recommendation: "退出 LiveContainer，使用 SideStore/AltStore 或企业签名直接安装 HealthBridge。",
+                                       runtimeBundleID: runtimeID, executable: info.executable,
+                                       installation: info.name, declaration: declaration,
+                                       authorization: "系统状态：\(statusText)", likelyContainer: true,
+                                       canRequestAuthorization: false)
+        }
+
+        if status == .sharingDenied {
+            return HealthKitDiagnostic(level: .warning, title: "健康写入权限已拒绝",
+                                       detail: "系统记录的心率写入状态为“已拒绝”。重新请求不会强制弹出授权页。",
+                                       recommendation: "打开 设置 → 隐私与安全性 → 健康 → HealthBridge，打开需要写入的项目。",
+                                       runtimeBundleID: runtimeID, executable: info.executable,
+                                       installation: info.name, declaration: declaration,
+                                       authorization: "心率：\(statusText)", likelyContainer: false,
+                                       canRequestAuthorization: true)
+        }
+
+        let title = status == .sharingAuthorized ? "HealthKit 可用" : "等待健康授权"
+        let level: HealthDiagnosticLevel = status == .sharingAuthorized ? .good : .warning
+        let detail = status == .sharingAuthorized
+            ? "系统允许当前 App 请求 HealthKit 写入权限。"
+            : "当前 App 身份有效，但还没有完成写入授权。"
+        let recommendation = status == .sharingAuthorized
+            ? "可以请求授权并开始同步。"
+            : "点击“请求健康授权”，在系统弹窗中允许需要写入的项目。"
+        return HealthKitDiagnostic(level: level, title: title, detail: detail,
+                                   recommendation: recommendation, runtimeBundleID: runtimeID,
+                                   executable: info.executable, installation: info.name,
+                                   declaration: declaration, authorization: "心率：\(statusText)",
+                                   likelyContainer: false, canRequestAuthorization: true)
+    }
+
+    /// 诊断用：保留旧接口，供启动和日志调用。
+    func probeEntitlement() -> (ok: Bool, detail: String) {
+        let d = diagnose()
+        return (d.level != .error, "\(d.title)：\(d.authorization)")
     }
 
     /// 写权限 + workaround：必须同时请求读权限才能拿到写权限

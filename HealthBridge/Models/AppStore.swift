@@ -25,6 +25,8 @@ final class AppStore: ObservableObject {
     @Published var lastError: String?
     /// HealthKit 探测结果，显示在设备页
     @Published var lastProbe: String?
+    /// 完整诊断结果，便于区分动态容器、被拒绝和签名问题
+    @Published var healthDiagnostic: HealthKitDiagnostic?
     /// 同步结果提示（自动消失）
     @Published var toast: String?
     /// 同步前先清空本 App 写入的旧数据
@@ -281,7 +283,9 @@ final class AppStore: ObservableObject {
         do {
             try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
         } catch {
-            flash("清除失败：无健康权限")
+            let message = HealthKitService.describeAuthorizationError(error)
+            lastError = message.detail
+            flash("清除失败：\(message.title)")
             return
         }
         let r = await HealthKitService.shared.deleteAllEnabled(enabledMetrics)
@@ -308,15 +312,32 @@ final class AppStore: ObservableObject {
         return "同步完成 · 写入 \(saved) 条 / \(items) 类"
     }
 
-    /// 探测 HealthKit 可用性，结果写入 lastProbe
+    /// 探测 HealthKit 可用性，结果写入设备页。
     func probeHealth() async {
-        signatureCheck = HealthKitService.embeddedEntitlements()
-        guard HKHealthStore.isHealthDataAvailable() else {
-            lastProbe = "❌ 设备不支持健康数据"
+        let d = await HealthKitService.shared.diagnose()
+        healthDiagnostic = d
+        signatureCheck = "\(d.declaration) · Bundle ID \(d.runtimeBundleID)"
+        let prefix = d.level == .good ? "✅" : (d.level == .warning ? "⚠️" : "❌")
+        lastProbe = "\(prefix) \(d.title) · \(d.authorization)"
+        CrashLogger.log("HK: diagnose level=\(d.level.rawValue) install=\(d.installation) bundle=\(d.runtimeBundleID) auth=\(d.authorization)")
+    }
+
+    /// 请求授权后重新诊断，避免授权页返回后仍显示旧状态。
+    func requestHealthAuthorization() async {
+        guard !enabledMetrics.isEmpty else {
+            lastError = "请至少开启一个写入项目"
             return
         }
-        let p = await HealthKitService.shared.probeEntitlement()
-        lastProbe = p.ok ? "✅ \(p.detail)" : "❌ \(p.detail)"
+        do {
+            lastProbe = "请求授权中…"
+            try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
+            await probeHealth()
+        } catch {
+            let message = HealthKitService.describeAuthorizationError(error)
+            lastProbe = "❌ \(message.title)"
+            lastError = message.detail
+            CrashLogger.log("HK: 授权失败 \(message.detail)")
+        }
     }
 
     private func writeToHealth(_ snap: SyncSnapshot) async {
@@ -327,10 +348,13 @@ final class AppStore: ObservableObject {
         do {
             lastProbe = "请求授权中…"
             try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
-            lastProbe = "✅ 已授权"
+            await probeHealth()
+            if healthDiagnostic?.level == .error { return }
         } catch {
-            lastProbe = "❌ 授权失败"
-            lastError = "健康授权失败：\(error.localizedDescription)"
+            let message = HealthKitService.describeAuthorizationError(error)
+            lastProbe = "❌ \(message.title)"
+            lastError = message.detail
+            CrashLogger.log("HK: 授权失败 \(message.detail)")
             return
         }
         var samples: [PendingSample] = []
@@ -357,7 +381,11 @@ final class AppStore: ObservableObject {
         do {
             try await HealthKitService.shared.requestAuthorization(metrics: enabledMetrics)
             lastReport = await HealthKitService.shared.write(s, sleep: sl)
-        } catch { lastError = error.localizedDescription }
+        } catch {
+            let message = HealthKitService.describeAuthorizationError(error)
+            lastError = message.detail
+            CrashLogger.log("HK: 单日补写授权失败 \(message.detail)")
+        }
     }
 
     // MARK: 后台任务
