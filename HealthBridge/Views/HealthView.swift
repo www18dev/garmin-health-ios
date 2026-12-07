@@ -7,7 +7,7 @@ struct HealthView: View {
         NavigationStack {
             ScrollView {
                 if let d = store.today {
-                    VStack(spacing: 11) {
+                    VStack(spacing: 14) {
                         hero(d)
 
                         // 步数占满整行
@@ -37,7 +37,16 @@ struct HealthView: View {
                     .padding(.horizontal, 14)
                     .padding(.bottom, 24)
                 } else if store.isSyncing {
-                    ProgressView("正在同步…").padding(.top, 80)
+                    VStack(spacing: 13) {
+                        ProgressView().tint(Theme.accent).scaleEffect(1.15)
+                        Text("正在同步 Garmin 数据")
+                            .font(.system(size: 16, weight: .semibold))
+                        if let progress = store.syncProgress {
+                            Text(progress).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.dim)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 100)
                 } else {
                     emptyState
                 }
@@ -71,38 +80,40 @@ struct HealthView: View {
     // MARK: - 卡片
 
     private func hero(_ d: DayData) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("今日 · \(d.date)")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.dim)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(d.sleepScore.map { "\($0)" } ?? "--")
-                    .font(.system(size: 46, weight: .heavy, design: .rounded))
-                Text("睡眠分").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.dim)
-            }
-            Text("\(fmt(d.sleepSeconds)) · \(timeRange(d))")
-                .font(.system(size: 13)).foregroundStyle(Theme.dim)
-            LiquidGlassContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    if let s = d.hrvStatus { Chip(text: hrvLabel(s), tone: s == "BALANCED" ? .good : .warn) }
-                    Chip(text: "HRV \(d.hrvNightly.map { Int($0) } ?? 0) ms", tone: .good)
-                    Chip(text: "静息 \(d.restingHR ?? 0) bpm", tone: .good)
+        HStack(spacing: 16) {
+            ScoreRing(value: d.sleepScore, color: Theme.violet, size: 112)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("昨夜睡眠 · \(d.date)")
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1.0)
+                    .foregroundStyle(Theme.dim)
+                Text(fmt(d.sleepSeconds))
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                Text(timeRange(d).isEmpty ? "昨夜睡眠" : timeRange(d))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.dim)
+                LiquidGlassContainer(spacing: 7) {
+                    HStack(spacing: 7) {
+                        if let s = d.hrvStatus { Chip(text: hrvLabel(s), tone: s == "BALANCED" ? .good : .warn) }
+                        Chip(text: "HRV \(d.hrvNightly.map { Int($0) } ?? 0)", tone: .good)
+                    }
                 }
             }
-            .padding(.top, 6)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
+        .padding(16)
         .background(
-            LinearGradient(colors: [Theme.violet.opacity(0.30), Theme.card.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 22)
+            LinearGradient(colors: [Theme.violet.opacity(0.25), Theme.card.opacity(0.68)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 24)
         )
-        .liquidSurface(cornerRadius: 22, tint: Theme.violet.opacity(0.16))
+        .liquidSurface(cornerRadius: 24, tint: Theme.violet.opacity(0.14))
     }
 
     private func stepsCard(_ d: DayData) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            CardTitle(icon: "figure.walk", title: "步数")
+        VStack(alignment: .leading, spacing: 9) {
+            CardTitle(icon: "figure.walk", title: "步数", color: Theme.teal)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(d.steps ?? 0)").font(.system(size: 27, weight: .heavy, design: .rounded))
                 Text("步").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
@@ -118,7 +129,7 @@ struct HealthView: View {
 
     private func sleepCard(_ d: DayData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardTitle(icon: "moon.zzz.fill", title: "睡眠结构")
+            CardTitle(icon: "moon.zzz.fill", title: "睡眠结构", color: Theme.violet)
             Text(fmt(d.sleepSeconds)).font(.system(size: 27, weight: .heavy, design: .rounded))
 
             SleepBar(day: d)
@@ -145,7 +156,7 @@ struct HealthView: View {
 
     private func activityCard(_ d: DayData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardTitle(icon: "flame.fill", title: "活动能量")
+            CardTitle(icon: "flame.fill", title: "活动能量", color: Theme.amber)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(d.activeKcal ?? 0)").font(.system(size: 27, weight: .heavy, design: .rounded))
                 Text("kcal").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
@@ -162,7 +173,7 @@ struct HealthView: View {
     private func vo2Card() -> some View {
         let v = store.snapshot?.vo2max.last
         return VStack(alignment: .leading, spacing: 8) {
-            CardTitle(icon: "figure.run.circle", title: "VO₂max")
+            CardTitle(icon: "figure.run.circle", title: "VO₂max", color: Theme.accent)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(v.map { String(format: "%.1f", $0.value) } ?? "--")
                     .font(.system(size: 27, weight: .heavy, design: .rounded))
@@ -179,10 +190,8 @@ struct HealthView: View {
     /// 单张指标卡：标题不换行、数值不换行、单位小一号
     private func metricCard(_ title: String, _ icon: String, _ value: String, _ unit: String, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.dim)
+            HStack(spacing: 8) {
+                IconBadge(icon: icon, color: metricColor(icon), size: 25)
                 Text(title)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Theme.dim)
@@ -213,17 +222,32 @@ struct HealthView: View {
         .liquidSurface(cornerRadius: 20)
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "applewatch.slash").font(.system(size: 44)).foregroundStyle(Theme.dim)
-            Text("暂无数据").font(.headline)
-            Text(store.loggedIn ? "下拉刷新或点击右上角同步" : "请先登录 Garmin 账号")
-                .font(.footnote).foregroundStyle(Theme.dim)
-            if !store.loggedIn {
-                Button("登录") { store.showLogin = true }.liquidProminentButton()
-            }
+    private func metricColor(_ icon: String) -> Color {
+        switch icon {
+        case "heart.fill": return Theme.accent
+        case "battery.75percent": return Theme.green
+        case "waveform.path.ecg": return Theme.violet
+        case "gauge.with.dots.needle.67percent": return Theme.amber
+        case "lungs.fill": return Theme.blue
+        case "drop.fill": return Theme.teal
+        default: return Theme.blue
         }
-        .padding(.top, 100)
+    }
+
+    private var emptyState: some View {
+        EmptyStateCard(
+            icon: store.loggedIn ? "heart.text.square" : "applewatch.slash",
+            title: store.loggedIn ? "等待健康数据" : "连接你的 Garmin",
+            detail: store.loggedIn ? "同步后会在这里看到睡眠、心率和训练恢复趋势。" : "登录 Garmin Connect，同步你的健康与运动数据。",
+            tint: store.loggedIn ? Theme.violet : Theme.accent,
+            actionTitle: store.loggedIn ? "立即同步" : "登录 Garmin",
+            action: {
+                if store.loggedIn { Task { await store.sync() } }
+                else { store.showLogin = true }
+            }
+        )
+        .padding(.horizontal, 14)
+        .padding(.top, 70)
     }
 
     // MARK: - 工具

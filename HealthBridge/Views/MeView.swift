@@ -7,20 +7,27 @@ struct MeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    HStack(spacing: 14) {
-                        Circle()
-                            .fill(LinearGradient(colors: [Theme.accent, Theme.violet], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 54, height: 54)
-                            .overlay(Text(String((store.username ?? "G").prefix(1)).uppercased())
-                                .font(.system(size: 22, weight: .bold)))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Garmin 用户").font(.system(size: 16, weight: .semibold))
-                            Text(store.username ?? "未登录").font(.system(size: 12)).foregroundStyle(Theme.dim)
+                    HStack(spacing: 13) {
+                        ZStack {
+                            Circle()
+                                .fill(LinearGradient(colors: [Theme.accent, Theme.violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 58, height: 58)
+                            Text(String((store.username ?? "G").prefix(1)).uppercased())
+                                .font(.system(size: 23, weight: .bold, design: .rounded))
                         }
-                        Spacer()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Garmin 用户")
+                                .font(.system(size: 17, weight: .bold))
+                            Text(store.username ?? "未登录")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.dim)
+                            StatusPill(text: store.loggedIn ? "已连接 Garmin" : "等待登录",
+                                       color: store.loggedIn ? Theme.green : Theme.amber)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .padding(15)
-                    .liquidSurface(cornerRadius: 20, tint: Theme.violet.opacity(0.10))
+                    .padding(16)
+                    .liquidSurface(cornerRadius: 23, tint: Theme.violet.opacity(0.12))
                     .padding(.horizontal, 14).padding(.top, 8)
 
                     SectionHeader(text: "同步设置").padding(.horizontal, 14)
@@ -94,26 +101,66 @@ struct LoginView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("邮箱或手机号", text: $username)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.username)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    SecureField("密码", text: $password)
-                        .textContentType(.password)
-                } header: {
-                    Text("Garmin 中国区账号")
-                } footer: {
-                    Text("凭证只保存在本机钥匙串，用于换取 Garmin 官方令牌。")
-                }
+            ScrollView {
+                VStack(spacing: 18) {
+                    VStack(spacing: 10) {
+                        ZStack {
+                            Circle()
+                                .fill(LinearGradient(colors: [Theme.accent, Theme.violet],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 72, height: 72)
+                            Image(systemName: "figure.run")
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        Text("连接 Garmin")
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                        Text("同步你的训练与健康数据")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.dim)
+                    }
+                    .padding(.top, 22)
 
-                if let error {
-                    Section { Text(error).foregroundStyle(Theme.accent).font(.footnote) }
-                }
+                    VStack(spacing: 0) {
+                        HStack(spacing: 11) {
+                            Image(systemName: "person.fill")
+                                .foregroundStyle(Theme.blue)
+                                .frame(width: 22)
+                            TextField("邮箱或手机号", text: $username)
+                                .keyboardType(.emailAddress)
+                                .textContentType(.username)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .textFieldStyle(.plain)
+                        }
+                        .padding(.horizontal, 15).padding(.vertical, 14)
 
-                Section {
+                        Divider().overlay(Theme.line).padding(.leading, 48)
+
+                        HStack(spacing: 11) {
+                            Image(systemName: "lock.fill")
+                                .foregroundStyle(Theme.violet)
+                                .frame(width: 22)
+                            SecureField("密码", text: $password)
+                                .textContentType(.password)
+                                .textFieldStyle(.plain)
+                        }
+                        .padding(.horizontal, 15).padding(.vertical, 14)
+                    }
+                    .liquidSurface(cornerRadius: 20, tint: Theme.violet.opacity(0.08))
+
+                    if let error {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text(error).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .liquidSurface(cornerRadius: 15, tint: Theme.accent.opacity(0.08))
+                    }
+
                     Button {
                         Task {
                             busy = true; error = nil
@@ -127,19 +174,26 @@ struct LoginView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            if busy { ProgressView() } else { Text("登录").bold() }
+                            if busy { ProgressView().tint(.white) }
+                            else { Text("登录 Garmin").fontWeight(.bold) }
                             Spacer()
                         }
+                        .padding(.vertical, 13)
                     }
                     .liquidProminentButton()
+                    .tint(Theme.accent)
                     .disabled(username.isEmpty || password.isEmpty || busy)
-                }
 
-                Section {
-                    Text("若提示需要两步验证，请先在 connect.garmin.cn 关闭 MFA 后重试。")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text("凭证只保存在本机钥匙串，用于换取 Garmin 官方令牌。若需要两步验证，请先在 connect.garmin.cn 关闭 MFA。")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.dim)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 28)
             }
+            .screenBackground()
             .navigationTitle("登录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

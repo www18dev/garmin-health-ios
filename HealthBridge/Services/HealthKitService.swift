@@ -28,6 +28,41 @@ public enum HealthMetric: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    /// 设备页使用的统一 SF Symbol 和强调色。
+    public var symbol: String {
+        switch self {
+        case .hrv: return "waveform.path.ecg"
+        case .restingHR, .heartRate: return "heart.fill"
+        case .vo2max: return "figure.run.circle"
+        case .respiratoryRate: return "lungs.fill"
+        case .oxygenSaturation: return "drop.fill"
+        case .sleep: return "moon.zzz.fill"
+        case .steps: return "figure.walk"
+        case .activeEnergy: return "flame.fill"
+        case .basalEnergy: return "bolt.fill"
+        case .distance: return "location.north.line"
+        case .flightsClimbed: return "arrow.up.to.line.compact"
+        case .bodyTemperature: return "thermometer.medium"
+        }
+    }
+
+    public var tintHex: UInt32 {
+        switch self {
+        case .hrv: return 0xA87BFF
+        case .restingHR, .heartRate: return 0xFF5B4D
+        case .vo2max: return 0xFF70B1
+        case .respiratoryRate: return 0x5BA7FF
+        case .oxygenSaturation: return 0x3FD6D0
+        case .sleep: return 0xA87BFF
+        case .steps: return 0x3FD6D0
+        case .activeEnergy: return 0xFFC15A
+        case .basalEnergy: return 0xFFC15A
+        case .distance: return 0x5BA7FF
+        case .flightsClimbed: return 0x42D98A
+        case .bodyTemperature: return 0xFF70B1
+        }
+    }
+
     /// 佳明 App 是否已经写入过健康 —— 已写入的默认关闭，避免重复
     public var upstreamAlreadyWrites: Bool {
         switch self {

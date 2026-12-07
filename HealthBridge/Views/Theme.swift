@@ -1,18 +1,21 @@
 import SwiftUI
 
 enum Theme {
-    static let bg = Color(hex: 0x0B0C10)
-    static let card = Color(hex: 0x16181F)
-    static let card2 = Color(hex: 0x1D202A)
-    static let line = Color(hex: 0x262A35)
-    static let txt = Color(hex: 0xF2F3F7)
-    static let dim = Color(hex: 0x8B90A0)
-    static let accent = Color(hex: 0xFF4D3D)
-    static let green = Color(hex: 0x37D67A)
-    static let blue = Color(hex: 0x4D9DFF)
-    static let violet = Color(hex: 0xA06BFF)
-    static let amber = Color(hex: 0xFFB340)
-    static let pink = Color(hex: 0xFF5FA2)
+    // 深色背景配合 Liquid Glass，颜色保持低饱和，数据色才有重点。
+    static let bg = Color(hex: 0x090B11)
+    static let card = Color(hex: 0x151821)
+    static let card2 = Color(hex: 0x1B1F2B)
+    static let line = Color(hex: 0x2A2F3D)
+    static let txt = Color(hex: 0xF5F6FA)
+    static let dim = Color(hex: 0x9298AA)
+    static let faint = Color(hex: 0x62697B)
+    static let accent = Color(hex: 0xFF5B4D)
+    static let green = Color(hex: 0x42D98A)
+    static let blue = Color(hex: 0x5BA7FF)
+    static let violet = Color(hex: 0xA87BFF)
+    static let amber = Color(hex: 0xFFC15A)
+    static let pink = Color(hex: 0xFF70B1)
+    static let teal = Color(hex: 0x3FD6D0)
 }
 
 extension Color {
@@ -37,16 +40,21 @@ struct LiquidSurfaceModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             if let tint {
-                content.glassEffect(.regular.tint(tint).interactive(interactive),
-                                    in: .rect(cornerRadius: cornerRadius))
+                content
+                    .glassEffect(.regular.tint(tint).interactive(interactive),
+                                 in: .rect(cornerRadius: cornerRadius))
+                    .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
             } else {
-                content.glassEffect(.regular.interactive(interactive),
-                                    in: .rect(cornerRadius: cornerRadius))
+                content
+                    .glassEffect(.regular.interactive(interactive),
+                                 in: .rect(cornerRadius: cornerRadius))
+                    .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
             }
         } else {
             content
                 .background(Theme.card.opacity(0.92), in: RoundedRectangle(cornerRadius: cornerRadius))
                 .overlay(RoundedRectangle(cornerRadius: cornerRadius).stroke(Theme.line, lineWidth: 0.8))
+                .shadow(color: .black.opacity(0.24), radius: 14, y: 7)
         }
     }
 }
@@ -114,20 +122,20 @@ private struct LiquidBackground: View {
             Theme.bg
                 .opacity(0.96)
             Circle()
-                .fill(Theme.violet.opacity(0.12))
-                .frame(width: 310, height: 310)
-                .blur(radius: 82)
-                .offset(x: 145, y: -360)
+                .fill(Theme.violet.opacity(0.15))
+                .frame(width: 350, height: 350)
+                .blur(radius: 95)
+                .offset(x: 165, y: -390)
             Circle()
-                .fill(Theme.accent.opacity(0.08))
-                .frame(width: 260, height: 260)
-                .blur(radius: 76)
-                .offset(x: -150, y: 310)
+                .fill(Theme.accent.opacity(0.09))
+                .frame(width: 285, height: 285)
+                .blur(radius: 88)
+                .offset(x: -170, y: 270)
             Circle()
-                .fill(Theme.blue.opacity(0.06))
-                .frame(width: 220, height: 220)
-                .blur(radius: 70)
-                .offset(x: 150, y: 520)
+                .fill(Theme.teal.opacity(0.07))
+                .frame(width: 250, height: 250)
+                .blur(radius: 86)
+                .offset(x: 155, y: 540)
         }
         .ignoresSafeArea()
     }
@@ -149,15 +157,105 @@ struct Card<Content: View>: View {
     }
 }
 
+struct IconBadge: View {
+    let icon: String
+    var color: Color = Theme.blue
+    var size: CGFloat = 30
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(color)
+            .frame(width: size, height: size)
+            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.32))
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.32)
+                    .stroke(color.opacity(0.18), lineWidth: 0.7)
+            }
+    }
+}
+
 struct CardTitle: View {
     let icon: String
     let title: String
+    var color: Color = Theme.blue
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
-            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.dim)
+        HStack(spacing: 9) {
+            IconBadge(icon: icon, color: color, size: 27)
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(Theme.txt)
+            Spacer(minLength: 0)
         }
+    }
+}
+
+struct EmptyStateCard: View {
+    let icon: String
+    let title: String
+    let detail: String
+    var tint: Color = Theme.blue
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle().fill(tint.opacity(0.14)).frame(width: 68, height: 68)
+                Image(systemName: icon)
+                    .font(.system(size: 27, weight: .medium))
+                    .foregroundStyle(tint)
+            }
+            Text(title)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Theme.txt)
+            Text(detail)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.dim)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .liquidProminentButton()
+                    .tint(tint)
+                    .padding(.top, 3)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 28)
+        .liquidSurface(cornerRadius: 24, tint: tint.opacity(0.08))
+    }
+}
+
+struct ScoreRing: View {
+    let value: Int?
+    var color: Color = Theme.violet
+    var size: CGFloat = 116
+
+    var body: some View {
+        let progress = min(max(Double(value ?? 0) / 100.0, 0), 1)
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.09), lineWidth: 9)
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(
+                    AngularGradient(colors: [color, Theme.pink, color], center: .center),
+                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .shadow(color: color.opacity(0.45), radius: 7)
+            VStack(spacing: 0) {
+                Text(value.map { String($0) } ?? "--")
+                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                Text("睡眠分")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.dim)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -178,11 +276,31 @@ struct Chip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: 10.5, weight: .bold))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .foregroundStyle(color)
             .liquidSurface(cornerRadius: 50, tint: color.opacity(0.16))
+    }
+}
+
+struct StatusPill: View {
+    let text: String
+    var color: Color = Theme.green
+    var dot = true
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if dot {
+                Circle().fill(color).frame(width: 6, height: 6)
+            }
+            Text(text)
+                .font(.system(size: 10.5, weight: .semibold))
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .liquidSurface(cornerRadius: 50, tint: color.opacity(0.13))
     }
 }
 
@@ -211,12 +329,19 @@ struct SparkBars: View {
 struct SectionHeader: View {
     let text: String
     var body: some View {
-        Text(text)
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Theme.dim)
-            .padding(.horizontal, 4)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
+        HStack(spacing: 8) {
+            Capsule()
+                .fill(Theme.accent)
+                .frame(width: 4, height: 14)
+            Text(text.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(1.1)
+                .foregroundStyle(Theme.dim)
+            Spacer()
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 20)
+        .padding(.bottom, 8)
     }
 }
 

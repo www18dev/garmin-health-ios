@@ -11,19 +11,43 @@ struct DeviceView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     // 设备
+                    SectionHeader(text: "设备状态")
+                    HStack(spacing: 12) {
+                        IconBadge(icon: "antenna.radiowaves.left.and.right", color: Theme.blue, size: 44)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Garmin Connect")
+                                .font(.system(size: 15, weight: .bold))
+                            Text(store.loggedIn ? (store.username ?? "账户已连接") : "连接账号后同步设备和健康数据")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Theme.dim)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        StatusPill(text: store.loggedIn ? "在线" : "离线",
+                                   color: store.loggedIn ? Theme.green : Theme.amber)
+                    }
+                    .padding(14)
+                    .liquidSurface(cornerRadius: 21, tint: Theme.blue.opacity(0.08))
+
                     SectionHeader(text: "已添加的设备")
                     if let d = store.snapshot?.device {
-                        HStack(spacing: 14) {
-                            Image(systemName: "applewatch").font(.system(size: 30)).foregroundStyle(Theme.accent)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(d.name).font(.system(size: 16, weight: .semibold))
-                                Text("固件 \(d.firmware) · \(d.key)").font(.system(size: 12)).foregroundStyle(Theme.dim)
-                                Text("● 已连接").font(.system(size: 12)).foregroundStyle(Theme.green)
+                        HStack(spacing: 13) {
+                            IconBadge(icon: "applewatch", color: Theme.accent, size: 48)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(d.name)
+                                    .font(.system(size: 17, weight: .bold))
+                                Text("固件 \(d.firmware) · \(d.key)")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(Theme.dim)
+                                StatusPill(text: "已连接", color: Theme.green)
                             }
-                            Spacer()
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Theme.faint)
                         }
-                        .padding(15)
-                        .liquidSurface(cornerRadius: 20, tint: Theme.accent.opacity(0.10))
+                        .padding(16)
+                        .liquidSurface(cornerRadius: 23, tint: Theme.accent.opacity(0.11))
                     }
 
                     // 同步
@@ -39,7 +63,7 @@ struct DeviceView: View {
                             Task { await store.probeHealth() }
                         } label: {
                             ListRow(label: "健康权限", value: store.lastProbe ?? "未检测，点此检测",
-                                    valueColor: store.lastProbe?.hasPrefix("✅") == true ? Theme.green : Theme.amber)
+                                    valueColor: (store.healthDiagnostic?.level == .good) ? Theme.green : Theme.amber)
                         }
                         .buttonStyle(.plain)
 
@@ -231,10 +255,11 @@ struct MetricRow: View {
     let metric: HealthMetric
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 11) {
+            IconBadge(icon: metric.symbol, color: Color(hex: metric.tintHex), size: 28)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(metric.title).font(.system(size: 14.5))
+                    Text(metric.title).font(.system(size: 14.5, weight: .semibold))
                     if metric.upstreamAlreadyWrites {
                         Text("已有").font(.system(size: 9, weight: .bold))
                             .padding(.horizontal, 5).padding(.vertical, 1)
