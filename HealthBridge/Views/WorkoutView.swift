@@ -13,14 +13,16 @@ struct WorkoutView: View {
                 VStack(spacing: 14) {
                     workoutSummary(activities: acts.count)
                     HStack(spacing: 10) {
-                        statTile("活动", "\(acts.count)", "figure.run", Theme.accent)
-                        statTile("里程", String(format: "%.1f", km), "arrow.triangle.turn.up.right.diamond", Theme.teal, "km")
-                        statTile("时长", String(format: "%.1f", hours), "clock.fill", Theme.violet, "h")
+                        statTile("活动", "\(acts.count)", "figure.run")
+                        statTile("里程", String(format: "%.1f", km), "arrow.triangle.turn.up.right.diamond", "km")
+                        statTile("时长", String(format: "%.1f", hours), "clock.fill", "h")
                     }
+                    .padding(10)
+                    .liquidSurface(cornerRadius: 19)
                     if acts.isEmpty {
                         EmptyStateCard(icon: "figure.run", title: "还没有训练记录",
                                        detail: "同步 Garmin 后，最近的跑步、徒步和训练会显示在这里。",
-                                       tint: Theme.accent,
+                                       tint: Theme.dim,
                                        actionTitle: "立即同步",
                                        action: { Task { await store.sync() } })
                             .padding(.top, 8)
@@ -44,11 +46,11 @@ struct WorkoutView: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(Theme.accent.opacity(0.16))
+                    .fill(Theme.card2.opacity(0.86))
                     .frame(width: 52, height: 52)
                 Image(systemName: "figure.run")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.dim)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text("训练概览")
@@ -57,19 +59,16 @@ struct WorkoutView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.dim)
             }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Theme.faint)
+            Spacer(minLength: 0)
         }
         .padding(16)
-        .liquidSurface(cornerRadius: 22, tint: Theme.accent.opacity(0.10))
+        .liquidSurface(cornerRadius: 22)
     }
 
     private func statTile(_ title: String, _ value: String, _ icon: String,
-                          _ color: Color, _ unit: String = "") -> some View {
+                          _ unit: String = "") -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            IconBadge(icon: icon, color: color, size: 27)
+            IconBadge(icon: icon, color: Theme.dim, size: 25)
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.dim)
@@ -79,8 +78,8 @@ struct WorkoutView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .liquidSurface(cornerRadius: 18, tint: color.opacity(0.08))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
     }
 }
 
@@ -94,7 +93,7 @@ struct ActivityCard: View {
                     Circle().stroke(Theme.card2, lineWidth: 5).frame(width: 50, height: 50)
                     Circle()
                         .trim(from: 0, to: min(1, (row.aerobicTE ?? 0) / 5))
-                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .stroke(Theme.dim, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .frame(width: 50, height: 50)
                     Text(String(format: "%.1f", row.aerobicTE ?? 0))
@@ -102,7 +101,7 @@ struct ActivityCard: View {
                 }
                 Image(systemName: icon(row.type))
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.dim)
             }
             .frame(width: 54)
 
@@ -128,7 +127,7 @@ struct ActivityCard: View {
             Spacer(minLength: 0)
         }
         .padding(15)
-        .liquidSurface(cornerRadius: 21, tint: Theme.blue.opacity(0.045))
+        .liquidSurface(cornerRadius: 21)
     }
 
     private func activityMetric(_ icon: String, _ value: String) -> some View {

@@ -9,7 +9,7 @@ struct HealthDiagnosticPanel: View {
 
     private var tone: Color {
         switch diagnostic.level {
-        case .good: return Theme.green
+        case .good: return Theme.dim
         case .warning: return Theme.amber
         case .error: return Theme.accent
         }
@@ -31,46 +31,43 @@ struct HealthDiagnosticPanel: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
                 DiagnosticLine(label: "安装环境", value: diagnostic.installation)
                 DiagnosticLine(label: "运行身份", value: diagnostic.runtimeBundleID)
                 DiagnosticLine(label: "系统授权", value: diagnostic.authorization)
                 DiagnosticLine(label: "包内声明", value: diagnostic.declaration)
             }
-            .padding(10)
-            .background(Theme.bg.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+            .padding(.leading, 28)
 
             Text(diagnostic.recommendation)
                 .font(.system(size: 11.5))
                 .foregroundStyle(tone)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 8) {
+            HStack {
+                Spacer(minLength: 0)
                 if diagnostic.likelyContainer {
                     Button {
                         openSettings()
                     } label: {
                         Label("打开设置", systemImage: "gear")
-                            .frame(maxWidth: .infinity)
                     }
                     .liquidButton()
-                    .tint(Theme.blue)
+                    .tint(Theme.dim)
+                } else {
+                    Button {
+                        UIPasteboard.general.string = diagnostic.copyText
+                        store.flash("诊断信息已复制")
+                    } label: {
+                        Label("复制诊断", systemImage: "doc.on.doc")
+                    }
+                    .liquidButton()
+                    .tint(Theme.dim)
                 }
-
-                Button {
-                    UIPasteboard.general.string = diagnostic.copyText
-                    store.flash("诊断信息已复制")
-                } label: {
-                    Label("复制诊断", systemImage: "doc.on.doc")
-                        .frame(maxWidth: .infinity)
-                }
-                .liquidButton()
-                .tint(Theme.dim)
             }
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 12)
-        .liquidSurface(cornerRadius: 18, tint: Theme.blue.opacity(0.08))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
     }
 
     private func openSettings() {

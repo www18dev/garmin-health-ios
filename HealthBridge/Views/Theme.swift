@@ -43,18 +43,23 @@ struct LiquidSurfaceModifier: ViewModifier {
                 content
                     .glassEffect(.regular.tint(tint).interactive(interactive),
                                  in: .rect(cornerRadius: cornerRadius))
-                    .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .stroke(Color.white.opacity(0.07), lineWidth: 0.7)
+                    }
             } else {
                 content
                     .glassEffect(.regular.interactive(interactive),
                                  in: .rect(cornerRadius: cornerRadius))
-                    .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .stroke(Color.white.opacity(0.06), lineWidth: 0.7)
+                    }
             }
         } else {
             content
                 .background(Theme.card.opacity(0.92), in: RoundedRectangle(cornerRadius: cornerRadius))
-                .overlay(RoundedRectangle(cornerRadius: cornerRadius).stroke(Theme.line, lineWidth: 0.8))
-                .shadow(color: .black.opacity(0.24), radius: 14, y: 7)
+                .overlay(RoundedRectangle(cornerRadius: cornerRadius).stroke(Theme.line.opacity(0.55), lineWidth: 0.7))
         }
     }
 }
@@ -122,20 +127,15 @@ private struct LiquidBackground: View {
             Theme.bg
                 .opacity(0.96)
             Circle()
-                .fill(Theme.violet.opacity(0.15))
-                .frame(width: 350, height: 350)
-                .blur(radius: 95)
-                .offset(x: 165, y: -390)
+                .fill(Theme.blue.opacity(0.035))
+                .frame(width: 320, height: 320)
+                .blur(radius: 112)
+                .offset(x: 170, y: -430)
             Circle()
-                .fill(Theme.accent.opacity(0.09))
-                .frame(width: 285, height: 285)
-                .blur(radius: 88)
-                .offset(x: -170, y: 270)
-            Circle()
-                .fill(Theme.teal.opacity(0.07))
-                .frame(width: 250, height: 250)
-                .blur(radius: 86)
-                .offset(x: 155, y: 540)
+                .fill(Theme.accent.opacity(0.02))
+                .frame(width: 240, height: 240)
+                .blur(radius: 108)
+                .offset(x: -170, y: 350)
         }
         .ignoresSafeArea()
     }
@@ -159,7 +159,7 @@ struct Card<Content: View>: View {
 
 struct IconBadge: View {
     let icon: String
-    var color: Color = Theme.blue
+    var color: Color = Theme.dim
     var size: CGFloat = 30
 
     var body: some View {
@@ -167,10 +167,10 @@ struct IconBadge: View {
             .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.32))
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: size * 0.32))
             .overlay {
                 RoundedRectangle(cornerRadius: size * 0.32)
-                    .stroke(color.opacity(0.18), lineWidth: 0.7)
+                    .stroke(Theme.line.opacity(0.32), lineWidth: 0.6)
             }
     }
 }
@@ -178,11 +178,10 @@ struct IconBadge: View {
 struct CardTitle: View {
     let icon: String
     let title: String
-    var color: Color = Theme.blue
 
     var body: some View {
         HStack(spacing: 9) {
-            IconBadge(icon: icon, color: color, size: 27)
+            IconBadge(icon: icon, color: Theme.dim, size: 25)
             Text(title)
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(Theme.txt)
@@ -242,11 +241,10 @@ struct ScoreRing: View {
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(
-                    AngularGradient(colors: [color, Theme.pink, color], center: .center),
-                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                    color.opacity(0.82),
+                    style: StrokeStyle(lineWidth: 8, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
-                .shadow(color: color.opacity(0.45), radius: 7)
             VStack(spacing: 0) {
                 Text(value.map { String($0) } ?? "--")
                     .font(.system(size: 30, weight: .heavy, design: .rounded))
@@ -267,40 +265,43 @@ struct Chip: View {
 
     private var color: Color {
         switch tone {
-        case .good: return Theme.green
+        case .good, .plain: return Theme.dim
         case .warn: return Theme.amber
         case .bad: return Theme.accent
-        case .plain: return Theme.blue
         }
     }
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .bold))
-            .padding(.horizontal, 9)
+            .font(.system(size: 10.5, weight: .semibold))
+            .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .foregroundStyle(color)
-            .liquidSurface(cornerRadius: 50, tint: color.opacity(0.16))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Theme.card2.opacity(0.62), in: Capsule())
     }
 }
 
 struct StatusPill: View {
     let text: String
-    var color: Color = Theme.green
+    var color: Color = Theme.dim
     var dot = true
+
+    private var isAlert: Bool { color == Theme.accent || color == Theme.amber }
 
     var body: some View {
         HStack(spacing: 5) {
-            if dot {
+            if dot && isAlert {
                 Circle().fill(color).frame(width: 6, height: 6)
             }
             Text(text)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 10.5, weight: .medium))
         }
-        .foregroundStyle(color)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .liquidSurface(cornerRadius: 50, tint: color.opacity(0.13))
+        .foregroundStyle(isAlert ? color : Theme.dim)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Theme.card2.opacity(0.62), in: Capsule())
     }
 }
 
@@ -329,19 +330,15 @@ struct SparkBars: View {
 struct SectionHeader: View {
     let text: String
     var body: some View {
-        HStack(spacing: 8) {
-            Capsule()
-                .fill(Theme.accent)
-                .frame(width: 4, height: 14)
-            Text(text.uppercased())
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.1)
+        HStack {
+            Text(text)
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.dim)
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 2)
         .padding(.top, 20)
-        .padding(.bottom, 8)
+        .padding(.bottom, 7)
     }
 }
 
@@ -352,29 +349,36 @@ struct ListRow: View {
     var chevron = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(label).font(.system(size: 14.5))
-            Spacer(minLength: 8)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.dim)
+                .frame(width: 98, alignment: .leading)
             if let value {
-                Text(value).font(.system(size: 13)).foregroundStyle(valueColor)
+                Text(value)
+                    .font(.system(size: 13))
+                    .foregroundStyle(valueColor)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             if chevron {
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(hex: 0x4A4F5F))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.faint)
             }
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 17)
+        .padding(.vertical, 12)
         .background(Color.clear)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.line.opacity(0.72)).frame(height: 0.6).padding(.leading, 15)
-        }
     }
 }
 
 struct Panel<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(spacing: 0) { content }
+        VStack(spacing: 2) { content }
+            .padding(5)
             .background(Color.clear)
             .liquidSurface(cornerRadius: 18)
     }

@@ -13,7 +13,7 @@ struct DeviceView: View {
                     // 设备
                     SectionHeader(text: "设备状态")
                     HStack(spacing: 12) {
-                        IconBadge(icon: "antenna.radiowaves.left.and.right", color: Theme.blue, size: 44)
+                        IconBadge(icon: "antenna.radiowaves.left.and.right", color: Theme.dim, size: 42)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Garmin Connect")
                                 .font(.system(size: 15, weight: .bold))
@@ -23,23 +23,23 @@ struct DeviceView: View {
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 4)
-                        StatusPill(text: store.loggedIn ? "在线" : "离线",
-                                   color: store.loggedIn ? Theme.green : Theme.amber)
+                        StatusPill(text: store.loggedIn ? "已连接" : "未连接",
+                                   color: store.loggedIn ? Theme.dim : Theme.amber)
                     }
                     .padding(14)
-                    .liquidSurface(cornerRadius: 21, tint: Theme.blue.opacity(0.08))
+                    .liquidSurface(cornerRadius: 21)
 
                     SectionHeader(text: "已添加的设备")
                     if let d = store.snapshot?.device {
                         HStack(spacing: 13) {
-                            IconBadge(icon: "applewatch", color: Theme.accent, size: 48)
+                            IconBadge(icon: "applewatch", color: Theme.dim, size: 44)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(d.name)
                                     .font(.system(size: 17, weight: .bold))
                                 Text("固件 \(d.firmware) · \(d.key)")
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(Theme.dim)
-                                StatusPill(text: "已连接", color: Theme.green)
+                                StatusPill(text: "已连接", color: Theme.dim)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
@@ -47,13 +47,13 @@ struct DeviceView: View {
                                 .foregroundStyle(Theme.faint)
                         }
                         .padding(16)
-                        .liquidSurface(cornerRadius: 23, tint: Theme.accent.opacity(0.11))
+                        .liquidSurface(cornerRadius: 23)
                     }
 
-                    // 同步
+                    // 健康同步（单一玻璃面板，内部按留白分组）
                     SectionHeader(text: "健康同步")
-                    Panel {
-                        ListRow(label: "连接状态", value: store.loggedIn ? "已连接" : "未登录", valueColor: store.loggedIn ? Theme.green : Theme.accent)
+                    VStack(spacing: 4) {
+                        ListRow(label: "连接状态", value: store.loggedIn ? "已连接" : "未登录", valueColor: store.loggedIn ? Theme.dim : Theme.amber)
                         ListRow(label: "上次同步", value: store.snapshot.map { Self.df.string(from: $0.pulledAt) } ?? "从未")
                         ListRow(label: "数据范围", value: "\(store.snapshot?.days.count ?? 0) 天 · \(store.snapshot?.activities.count ?? 0) 条活动")
                         if let r = store.lastReport {
@@ -63,7 +63,7 @@ struct DeviceView: View {
                             Task { await store.probeHealth() }
                         } label: {
                             ListRow(label: "健康权限", value: store.lastProbe ?? "未检测，点此检测",
-                                    valueColor: (store.healthDiagnostic?.level == .good) ? Theme.green : Theme.amber)
+                                    valueColor: (store.healthDiagnostic?.level == .good) ? Theme.dim : Theme.amber)
                         }
                         .buttonStyle(.plain)
 
@@ -74,31 +74,21 @@ struct DeviceView: View {
                                     valueColor: Theme.amber)
                         }
 
-                        HStack(spacing: 10) {
+                        HStack {
+                            Spacer(minLength: 0)
                             Button {
                                 Task { await store.requestHealthAuthorization() }
                             } label: {
                                 Label("请求健康授权", systemImage: "heart.text.square")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .liquidProminentButton()
-                            .tint(Theme.accent)
-                            .disabled(store.healthDiagnostic?.canRequestAuthorization == false)
-
-                            Button {
-                                if let text = store.healthDiagnostic?.copyText ?? store.signatureCheck {
-                                    UIPasteboard.general.string = text
-                                    store.flash("诊断信息已复制")
-                                }
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                                    .frame(width: 42, height: 34)
                             }
                             .liquidButton()
                             .tint(Theme.dim)
+                            .disabled(store.healthDiagnostic?.canRequestAuthorization == false)
                         }
-                        .padding(.horizontal, 15).padding(.vertical, 12)
+                        .padding(.horizontal, 10).padding(.vertical, 8)
                     }
+                    .padding(8)
+                    .liquidSurface(cornerRadius: 20)
 
                     // 同步范围：直接在这里选，不用跳设置页
                     SectionHeader(text: "同步范围")
@@ -117,20 +107,11 @@ struct DeviceView: View {
                                             .foregroundStyle(Theme.dim)
                                     }
                                     Spacer()
-                                    if r == .all {
-                                        Text("慢").font(.system(size: 9, weight: .bold))
-                                            .padding(.horizontal, 5).padding(.vertical, 1)
-                                            .background(Theme.amber.opacity(0.15), in: Capsule())
-                                            .foregroundStyle(Theme.amber)
-                                    }
                                 }
                                 .padding(.horizontal, 15).padding(.vertical, 11)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .overlay(alignment: .bottom) {
-                                Rectangle().fill(Theme.line).frame(height: 0.6).padding(.leading, 15)
-                            }
                         }
                     }
 
@@ -256,7 +237,7 @@ struct MetricRow: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            IconBadge(icon: metric.symbol, color: Color(hex: metric.tintHex), size: 28)
+            IconBadge(icon: metric.symbol, color: Theme.dim, size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(metric.title).font(.system(size: 14.5, weight: .semibold))
@@ -282,11 +263,8 @@ struct MetricRow: View {
             .labelsHidden()
             .tint(Theme.green)
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 11)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.line).frame(height: 0.6).padding(.leading, 15)
-        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
     }
 }
 

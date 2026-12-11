@@ -10,10 +10,12 @@ struct MeView: View {
                     HStack(spacing: 13) {
                         ZStack {
                             Circle()
-                                .fill(LinearGradient(colors: [Theme.accent, Theme.violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .fill(Theme.card2)
                                 .frame(width: 58, height: 58)
+                                .overlay(Circle().stroke(Theme.line.opacity(0.7), lineWidth: 0.8))
                             Text(String((store.username ?? "G").prefix(1)).uppercased())
-                                .font(.system(size: 23, weight: .bold, design: .rounded))
+                                .font(.system(size: 23, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.dim)
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Garmin 用户")
@@ -22,12 +24,12 @@ struct MeView: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(Theme.dim)
                             StatusPill(text: store.loggedIn ? "已连接 Garmin" : "等待登录",
-                                       color: store.loggedIn ? Theme.green : Theme.amber)
+                                       color: store.loggedIn ? Theme.dim : Theme.amber)
                         }
                         Spacer(minLength: 0)
                     }
                     .padding(16)
-                    .liquidSurface(cornerRadius: 23, tint: Theme.violet.opacity(0.12))
+                    .liquidSurface(cornerRadius: 23)
                     .padding(.horizontal, 14).padding(.top, 8)
 
                     SectionHeader(text: "同步设置").padding(.horizontal, 14)
@@ -158,7 +160,7 @@ struct LoginView: View {
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .liquidSurface(cornerRadius: 15, tint: Theme.accent.opacity(0.08))
+                        .liquidSurface(cornerRadius: 15)
                     }
 
                     Button {

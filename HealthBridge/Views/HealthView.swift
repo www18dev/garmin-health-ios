@@ -92,35 +92,28 @@ struct HealthView: View {
                 Text(timeRange(d).isEmpty ? "昨夜睡眠" : timeRange(d))
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.dim)
-                LiquidGlassContainer(spacing: 7) {
-                    HStack(spacing: 7) {
-                        if let s = d.hrvStatus { Chip(text: hrvLabel(s), tone: s == "BALANCED" ? .good : .warn) }
-                        Chip(text: "HRV \(d.hrvNightly.map { Int($0) } ?? 0)", tone: .good)
-                    }
+                HStack(spacing: 8) {
+                    if let s = d.hrvStatus { Chip(text: hrvLabel(s), tone: s == "BALANCED" ? .good : .warn) }
+                    Chip(text: "HRV \(d.hrvNightly.map { Int($0) } ?? 0)", tone: .good)
                 }
             }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(
-            LinearGradient(colors: [Theme.violet.opacity(0.25), Theme.card.opacity(0.68)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 24)
-        )
-        .liquidSurface(cornerRadius: 24, tint: Theme.violet.opacity(0.14))
+        .liquidSurface(cornerRadius: 24)
     }
 
     private func stepsCard(_ d: DayData) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            CardTitle(icon: "figure.walk", title: "步数", color: Theme.teal)
+            CardTitle(icon: "figure.walk", title: "步数")
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(d.steps ?? 0)").font(.system(size: 27, weight: .heavy, design: .rounded))
                 Text("步").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
             }
             Text("近 7 天 · 最高 \(store.week.map { $0.steps ?? 0 }.max() ?? 0) 步")
                 .font(.system(size: 11.5)).foregroundStyle(Theme.dim)
-            SparkBars(values: store.week.map { Double($0.steps ?? 0) })
+            SparkBars(values: store.week.map { Double($0.steps ?? 0) }, color: Theme.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
@@ -129,7 +122,7 @@ struct HealthView: View {
 
     private func sleepCard(_ d: DayData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardTitle(icon: "moon.zzz.fill", title: "睡眠结构", color: Theme.violet)
+            CardTitle(icon: "moon.zzz.fill", title: "睡眠结构")
             Text(fmt(d.sleepSeconds)).font(.system(size: 27, weight: .heavy, design: .rounded))
 
             SleepBar(day: d)
@@ -156,7 +149,7 @@ struct HealthView: View {
 
     private func activityCard(_ d: DayData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            CardTitle(icon: "flame.fill", title: "活动能量", color: Theme.amber)
+            CardTitle(icon: "flame.fill", title: "活动能量")
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(d.activeKcal ?? 0)").font(.system(size: 27, weight: .heavy, design: .rounded))
                 Text("kcal").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dim)
@@ -173,7 +166,7 @@ struct HealthView: View {
     private func vo2Card() -> some View {
         let v = store.snapshot?.vo2max.last
         return VStack(alignment: .leading, spacing: 8) {
-            CardTitle(icon: "figure.run.circle", title: "VO₂max", color: Theme.accent)
+            CardTitle(icon: "figure.run.circle", title: "VO₂max")
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(v.map { String(format: "%.1f", $0.value) } ?? "--")
                     .font(.system(size: 27, weight: .heavy, design: .rounded))
@@ -191,7 +184,7 @@ struct HealthView: View {
     private func metricCard(_ title: String, _ icon: String, _ value: String, _ unit: String, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                IconBadge(icon: icon, color: metricColor(icon), size: 25)
+                IconBadge(icon: icon, color: Theme.dim, size: 24)
                 Text(title)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Theme.dim)
@@ -220,18 +213,6 @@ struct HealthView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
         .liquidSurface(cornerRadius: 20)
-    }
-
-    private func metricColor(_ icon: String) -> Color {
-        switch icon {
-        case "heart.fill": return Theme.accent
-        case "battery.75percent": return Theme.green
-        case "waveform.path.ecg": return Theme.violet
-        case "gauge.with.dots.needle.67percent": return Theme.amber
-        case "lungs.fill": return Theme.blue
-        case "drop.fill": return Theme.teal
-        default: return Theme.blue
-        }
     }
 
     private var emptyState: some View {
